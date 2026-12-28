@@ -188,3 +188,8 @@
   color: var(--text-2, inherit);
   background: none;
 }
+
+.game-looks {
+  display: grid;
+  gap: 10px;
+}

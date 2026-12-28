@@ -18,6 +18,8 @@ A video editor in one file: `VideoStudio.exe`. No installation, no account. It i
 | Updates itself from the Releases here | Home |
 | Import from a link (yt-dlp) | Link button in Media |
 | Find loud moments, mark them or keep only them | Edit menu |
+| Game looks: 11 color presets shown on your own picture, for all videos or one clip | Color tab |
+| TikTok version: a vertical copy of the timeline in three layouts, and TikTok export settings | File menu, Export |
 | Game look: more contrast, color and sharpness on every video at once (again to take it off) | Edit menu |
 | Find my kills in a Call of Duty recording (reads the kill feed), mark them or keep only them | Edit menu |
 | Export in the background | Export, In the background |

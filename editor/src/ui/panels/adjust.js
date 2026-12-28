@@ -12,8 +12,10 @@ import { tabLayout, tileGrid, tile, emptyState } from './common.js';
 import { gradePreview } from './previews.js';
 import { isGradable, chooseLutFiles, applyLut, colorPresets, onPresetsChanged, applyPreset, removePreset } from '../color-tools.js';
 import { confirmDialog, toast } from '../dialog.js';
+import { gameLooks } from '../game-looks.js';
 
 const CATEGORIES = [
+  { id: 'game', label: 'Game looks' },
   { id: 'layer', label: 'Color layer' },
   { id: 'luts', label: 'LUTs' },
   { id: 'presets', label: 'Your presets' },
@@ -158,6 +160,7 @@ export function adjustTab(ctx) {
     return h('div', hint, list.length ? tileGrid(tiles, { label: 'Color presets' }) : emptyState('search', 'No presets found', 'Try another word.'));
   }
 
+  const looks = gameLooks(ctx);
   const layout = tabLayout({
     title: 'Color',
     categories: CATEGORIES,
@@ -165,6 +168,10 @@ export function adjustTab(ctx) {
     render(cat, q) {
       if (cat === 'luts') return renderLuts(q);
       if (cat === 'presets') return renderPresets(q);
+      if (cat === 'game') {
+        looks.refresh();
+        return looks.el;
+      }
       return renderLayer();
     },
   });
@@ -174,7 +181,7 @@ export function adjustTab(ctx) {
   }).catch(() => {});
   const offs = [
     // Hidden, the tab redraws when it is shown again.
-    store.on('select', () => layout.el.isConnected && layout.category !== 'layer' && redraw()),
+    store.on('select', () => layout.el.isConnected && !['layer', 'game'].includes(layout.category) && redraw()),
     // A LUT applied, removed or undone elsewhere shows on the tiles.
     store.on('change', () => {
       if (layout.el.isConnected && layout.category === 'luts' && (target()?.grade?.lut?.id ?? null) !== shownLut) redraw();

@@ -4,6 +4,7 @@
  * view with a live thumbnail, then a result view with Download and Save to
  * Puter. Settings are remembered per device.
  */
+import { TIKTOK_EXPORTS, exportPresetOf, tiktokExport } from '../model/tiktok.js';
 import '../styles/export.css';
 import { h, announce } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
@@ -129,7 +130,7 @@ export function exportKind(kind, project, library, s, opts) {
 
 const FILE_SIZES = [10, 25, 50, 100, 500];
 
-export function openExportDialog(ctx) {
+export function openExportDialog(ctx, { preset = null } = {}) {
   const { store, library } = ctx;
   const full = store.project;
   const projW = full.settings.width;
@@ -193,6 +194,13 @@ export function openExportDialog(ctx) {
   } else stillWrap.classList.add('ready');
   const aside = h('div.export-aside', stillWrap, stillMeta);
 
+  const presetHint = h('p.export-hint');
+  const usePreset = (id) => {
+    const p = TIKTOK_EXPORTS.find((x) => x.id === id);
+    if (p) Object.assign(s, tiktokExport(p));
+  };
+  usePreset(preset);
+
   /* Settings form ---------------------------------------------------------- */
   const nameId = `exp-${++seq}`;
   const nameInput = h('input.input', { id: nameId, type: 'text', value: s.name, maxLength: 120, spellcheck: false, autocomplete: 'off' });
@@ -250,6 +258,15 @@ export function openExportDialog(ctx) {
   });
   timelineSel.row.hidden = timelines.length < 2;
 
+  const presets = select('Made for', [{ value: 'none', label: 'Anything' }, ...TIKTOK_EXPORTS.map((p) => ({ value: p.id, label: p.label }))], exportPresetOf(s), (v) => {
+    if (v === 'none') s.bitrate = DEFAULT_SETTINGS.bitrate;
+    usePreset(v);
+    if (s.fps === ownFps) pickedFps.delete(fpsKey);
+    else pickedFps.set(fpsKey, s.fps);
+    customInput.value = s.customMbps;
+    setCustomPct();
+    refreshCaps();
+  });
   const res = select('Resolution', RESOLUTIONS, s.resolution, (v) => {
     s.resolution = Number(v);
     refreshCaps();
@@ -335,7 +352,7 @@ export function openExportDialog(ctx) {
     update();
   }, [h('p.export-hint', 'Saves the captions as a subtitle file next to the video.')]);
 
-  const form = h('form.export-form', { novalidate: true }, nameRow, destRow, timelineSel.row, scope.row, videoSection.el, audioSection.el, gifSection.el, capSection.el);
+  const form = h('form.export-form', { novalidate: true }, nameRow, destRow, timelineSel.row, scope.row, presets.row, presetHint, videoSection.el, audioSection.el, gifSection.el, capSection.el);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     start();
@@ -406,6 +423,11 @@ export function openExportDialog(ctx) {
     codec.setOptions(codecList.length ? codecList : VIDEO_CODECS, s.codec);
     format.setOptions(formatList, s.format);
     audioFormat.setOptions(audioList, s.audioFormat);
+    const made = exportPresetOf(s);
+    presets.set(made);
+    presetHint.hidden = made === 'none';
+    if (made !== 'none') presetHint.textContent = projW < projH ? 'When you post, turn on "Allow high-quality uploads" under More options. Don\'t send the file through WhatsApp or Discord first.'
+      : 'This timeline isn\'t vertical. Use File, TikTok version first, or TikTok shows it small.';
     res.set(s.resolution);
     fps.set(s.fps);
     bitrate.set(s.bitrate);

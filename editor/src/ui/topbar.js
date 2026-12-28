@@ -121,6 +121,7 @@ export function createTopbar(ctx) {
       cmd('newTimeline', { icon: 'timelinePlus', label: 'New timeline...' }),
       { label: 'Timelines', icon: 'timelines', submenu: () => ctx.timelines?.menuItems() || [] },
       'separator',
+      cmd('tiktok', { icon: 'crop', label: 'TikTok version...' }),
       cmd('export', { icon: 'export', label: 'Export...' }),
       pc ? cmd('quickCut', { icon: 'scissors', label: 'Save clip instantly...' }) : null,
       pc ? null : cmd('shareReview', { icon: 'shareReview', label: 'Share for review...' }),
