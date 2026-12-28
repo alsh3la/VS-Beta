@@ -44,7 +44,7 @@ export function createCommands(ctx) {
     { id: 'toStart', label: 'Go to start', group: 'Playback', keys: ['Home'], run: () => store.seek(0) },
     { id: 'toEnd', label: 'Go to end', group: 'Playback', keys: ['End'], run: () => store.seek(store.duration) },
     { id: 'playRange', label: 'Play in to out', group: 'Playback', keys: ['Shift+Space'], run: () => (player()?.playing ? player().pause() : player()?.play({ range: true })), enabled: () => Boolean(store.project.range) },
-    { id: 'playHighlights', label: 'Play highlights only', group: 'Playback', keys: [], run: () => import('./kills-dialog.js').then((m) => m.openKillsDialog(ctx, { play: true })) },
+    { id: 'playHighlights', label: 'Play highlights only', group: 'Playback', keys: [], run: () => import('./kills-dialog.js').then((m) => m.playOrFind(ctx)) },
     { id: 'toggleLoop', label: 'Loop playback', group: 'Playback', keys: ['Mod+Shift+L'], run: () => ctx.toggleLoop?.(), checked: () => Boolean(ctx.player?.loop) },
     { id: 'shuttleBack', label: 'Shuttle back one second', group: 'Playback', keys: ['J'], run: () => { player()?.pause(); step(-store.fps); } },
     { id: 'shuttleStop', label: 'Shuttle stop', group: 'Playback', keys: ['K'], run: () => player()?.pause() },

@@ -21,7 +21,7 @@ A video editor in one file: `VideoStudio.exe`. No installation, no account. It i
 | Game looks: 11 color presets shown on your own picture, for all videos or one clip | Color tab |
 | TikTok version: a vertical copy of the timeline in three layouts, and TikTok export settings | File menu, Export |
 | Game look: more contrast, color and sharpness on every video at once (again to take it off) | Edit menu |
-| Find my kills in a Call of Duty recording (reads the kill feed), play only them, mark them or keep only them | Edit menu |
+| Find my kills in a Call of Duty recording (reads the kill feed), play only them, split them out, mark them or keep only them | Edit menu |
 | Export in the background | Export, In the background |
 | Fit a file size (10 MB for Discord) | Export, Quality |
 
