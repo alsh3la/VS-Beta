@@ -31,7 +31,8 @@ export const exportPresetOf = (s) => TIKTOK_EXPORTS.find((p) => Object.entries(t
  * buttons. feed is placed by the name it is read from (media/kill-feed.js).
  */
 const MAP = { from: [36, 40, 318, 290], to: [36, 200, 300] };
-const feedFrom = (name) => [Math.max(0, name.x - 18), name.y - 120, 700, 142];
+/** Four whole lines, 32 apart. */
+const feedFrom = (name) => [Math.max(0, name.x - 18), name.y - 108, 700, 130];
 const FEED_TO = [36, 490, 860];
 const SHOWN = 5.2; // seconds a line stays
 
