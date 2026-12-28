@@ -27,6 +27,7 @@ import { openNewFiles } from '../../pc/new-files.js';
 import { openLinkDialog } from '../../pc/link-dialog.js';
 import { canProxy, proxyMode, heavyReason, REASON_LABEL } from '../../model/proxy.js';
 import '../../styles/proxy.css';
+import { pc } from '../../pc/bridge.js';
 
 const DRAG_MIME = 'application/x-video-studio';
 const BIN_MIME = 'application/x-video-studio-bin';
@@ -743,7 +744,7 @@ export function mediaTab(ctx) {
         ],
       },
       { id: 'timelines', label: 'Timelines', icon: 'timelines' },
-      { id: 'generate', label: 'Generate', icon: 'magic' },
+      ...(pc ? [] : [{ id: 'generate', label: 'Generate', icon: 'magic' }]),
       { id: 'backdrops', label: 'Backdrops' },
     ],
     topbar: [importBtn, recordBtn, linkBtn, newBtn, folderBtn, puterBtn, fileInput],

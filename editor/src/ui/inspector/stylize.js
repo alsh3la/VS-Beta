@@ -26,6 +26,7 @@ import { toast } from '../dialog.js';
 import { defaultLength } from '../preferences-dialog.js';
 import { choiceGrid, slider, propSection, note } from './common.js';
 import '../../styles/avatar.css';
+import { pc } from '../../pc/bridge.js';
 
 // These controls are rendered into the source picture. Placement, masks and
 // live effects stay on the timeline and must not be consumed by replacement.
@@ -357,5 +358,5 @@ function restyleSection(view) {
 }
 
 export function stylizeTab(view) {
-  return h('div.stylize-tab', looksSection(view), restyleSection(view));
+  return h('div.stylize-tab', looksSection(view), pc ? null : restyleSection(view));
 }

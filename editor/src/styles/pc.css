@@ -179,3 +179,12 @@
   cursor: crosshair;
   touch-action: none;
 }
+
+.topbar .pc-update {
+  margin: 0 4px 0 0;
+}
+
+.pc-version {
+  color: var(--text-2, inherit);
+  background: none;
+}

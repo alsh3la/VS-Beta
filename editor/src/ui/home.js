@@ -24,7 +24,8 @@ import { settingsButton, userMenu } from './user-menu.js';
 import { prefs, setPref } from './prefs.js';
 import { templateCard, templatesView, openTemplateDialog } from './home-templates.js';
 import { TemplatePreview } from './template-preview.js';
-import { updateSlot } from '../pc/update.js';
+import { pc } from '../pc/bridge.js';
+import { updateSlot, versionButton } from '../pc/update.js';
 import { folderButtons } from '../pc/projects-folder.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -215,7 +216,7 @@ export class Home {
     // for the theme; the sidebar's account row stands down.
     const sdkMenu = userMenu(this.account || {});
     const accountBar = sdkMenu ? h('div.home-account', settingsButton(themeMenuItems), sdkMenu) : null;
-    const accountRow = sdkMenu ? null : h('div.side-account', accountButton(this.account || {}), h('span.side-user', user?.username || 'Guest'));
+    const accountRow = pc ? h('div.side-account', settingsButton(themeMenuItems), versionButton()) : sdkMenu ? null : h('div.side-account', accountButton(this.account || {}), h('span.side-user', user?.username || 'Guest'));
     const storage = h('div.side-storage', h('p.storage-where', ...where), this.usageEl, ...(backend === 'pc' ? [folderButtons(), updateSlot()] : []), signIn);
     this.side = h('aside.home-side',
       h('div.side-brand', appIcon(26), h('span.brand-name', 'Video Studio')),
@@ -228,7 +229,7 @@ export class Home {
     this.mobileStorage = h('div.home-mobile-storage', h('p.storage-where', ...where.map((n) => (typeof n === 'string' ? n : n.cloneNode(true)))), h('p.storage-usage'));
     this.content = h('div.home-content');
     this.mainEl = h('main#main.home-main', { tabindex: '-1' }, this.content, this.mobileStorage,
-      h('footer.home-footer', h('a', { href: 'https://developer.puter.com', target: '_blank', rel: 'noopener' }, 'Powered by Puter')),
+      pc ? null : h('footer.home-footer', h('a', { href: 'https://developer.puter.com', target: '_blank', rel: 'noopener' }, 'Powered by Puter')),
       this.importInput, this.bundleInput);
     this.dropHint = h('div.home-drop', { 'aria-hidden': 'true' }, h('div.home-drop-box', icon('import', 28), h('strong', 'Drop to start'), h('span', 'Media opens in a new project. Project files are added to your projects.')));
     const page = h('div.home', this.side, accountBar, this.mainEl, this.dropHint);
@@ -365,7 +366,7 @@ export class Home {
       h('h1.sr-only', 'Video Studio'),
       h('section.home-start', { 'aria-label': 'Start a project' },
         banner,
-        h('div.quick-row', { role: 'group', 'aria-label': 'Quick start' }, importCard, fileCard, tplCard, scriptCard),
+        h('div.quick-row', { role: 'group', 'aria-label': 'Quick start' }, importCard, fileCard, tplCard, pc ? null : scriptCard),
         h('div.ratio-group', { role: 'group', 'aria-labelledby': 'ratio-h' }, h('h2#ratio-h.group-label', 'Blank project by shape'), h('div.ratio-grid', ratios))),
       h('section.home-section', { 'aria-labelledby': 'tpl-strip-h' },
         h('div.section-head', h('h2#tpl-strip-h', 'Start from a template'), allTemplates),

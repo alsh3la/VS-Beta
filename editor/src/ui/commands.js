@@ -9,6 +9,7 @@ import { editPoint, findClip } from '../model/timeline.js';
 import { isMulticam } from '../model/multicam.js';
 import { prefs, setPref } from './prefs.js';
 import { pc } from '../pc/bridge.js';
+import { hasGameLook } from '../model/game-look.js';
 import { KEY_LAYOUTS, DEFAULT_LAYOUT, findLayout, layoutKeys, findConflicts } from './shortcut-layouts.js';
 
 /** Groups shown in the Keyboard shortcuts dialog. */
@@ -84,10 +85,11 @@ export function createCommands(ctx) {
     { id: 'crop', label: 'Crop', group: 'Editing', keys: ['Alt+C'], run: () => ctx.openCrop?.(), enabled: () => ['video', 'image'].includes(store.selected?.clip.type) },
     { id: 'splitScenes', label: 'Split at scene changes', group: 'Editing', keys: [], run: () => actions.splitScenes(), enabled: () => store.selected?.clip.type === 'video' },
     { id: 'removeSilences', label: 'Remove silences', group: 'Editing', keys: [], run: () => actions.removeSilences() },
+    { id: 'gameLook', label: 'Game look', group: 'Editing', keys: [], run: () => import('./game-look.js').then((m) => m.toggleGameLook(ctx)), checked: () => hasGameLook(store.project) },
     { id: 'findKills', label: 'Find my kills', group: 'Editing', keys: [], run: () => import('./kills-dialog.js').then((m) => m.openKillsDialog(ctx)) },
     { id: 'findLoud', label: 'Find loud moments', group: 'Editing', keys: [], run: () => import('./loud-dialog.js').then((m) => m.openLoudDialog(ctx)) },
-    { id: 'dub', label: 'Dub into another language', group: 'Editing', keys: [], run: () => import('./dub-dialog.js').then((m) => m.openDubDialog(ctx)) },
-    { id: 'assistant', label: 'AI assistant', group: 'Editing', keys: ['Mod+K'], run: () => ctx.assistant?.toggle() },
+    ...(pc ? [] : [{ id: 'dub', label: 'Dub into another language', group: 'Editing', keys: [], run: () => import('./dub-dialog.js').then((m) => m.openDubDialog(ctx)) }]),
+    ...(pc ? [] : [{ id: 'assistant', label: 'AI assistant', group: 'Editing', keys: ['Mod+K'], run: () => ctx.assistant?.toggle() }]),
     { id: 'trackMotion', label: 'Track motion', group: 'Editing', keys: [], run: () => ctx.openTracking?.(), enabled: () => Boolean(store.selected && !store.selected.track.locked && 'transform' in store.selected.clip) },
     { id: 'savePreset', label: 'Save clip as preset', group: 'Editing', keys: [], run: () => import('./clip-presets.js').then((m) => m.saveClipPreset(ctx)), enabled: () => Boolean(store.selected) },
     { id: 'managePresets', label: 'Manage clip presets', group: 'Editing', keys: [], run: () => import('./clip-presets.js').then((m) => m.managePresets(ctx)) },
@@ -99,7 +101,7 @@ export function createCommands(ctx) {
     { id: 'removeFlicker', label: 'Remove flicker', group: 'Editing', keys: [], run: () => actions.removeFlicker(), enabled: () => store.selected?.clip.type === 'video' && !store.selected.clip.freeze },
     { id: 'extractAudio', label: 'Extract audio', group: 'Editing', keys: [], run: () => actions.extractAudio(), enabled: () => store.selected?.clip.type === 'video' && Boolean(store.project.assets[store.selected.clip.assetId]?.hasAudio) },
     { id: 'autoReframe', label: 'Auto reframe', group: 'Editing', keys: [], run: () => actions.autoReframe() },
-    { id: 'findHighlights', label: 'Find highlights', group: 'Editing', keys: [], run: () => ctx.openHighlights?.() },
+    ...(pc ? [] : [{ id: 'findHighlights', label: 'Find highlights', group: 'Editing', keys: [], run: () => ctx.openHighlights?.() }]),
     { id: 'syncBySound', label: 'Sync two clips by sound', group: 'Editing', keys: [], run: () => actions.syncBySound(), enabled: () => store.selection.size === 2 },
     { id: 'reverse', label: 'Reverse clip', group: 'Editing', keys: [], run: () => actions.reverseClip(), enabled: () => store.selected?.clip.type === 'video' },
     { id: 'easeIn', label: 'Keyframe: ease in', group: 'Editing', keys: [], run: () => actions.setKeyEase('easeIn'), enabled: () => Boolean(store.selected) },
@@ -157,9 +159,9 @@ export function createCommands(ctx) {
     { id: 'nextTimeline', label: 'Next timeline', group: 'File', keys: [], run: () => stepTimeline(1), enabled: () => (ctx.timelines?.list().length || 0) > 1 },
     ...(pc ? [{ id: 'quickCut', label: 'Save clip instantly', group: 'File', keys: ['Mod+Shift+S'], run: () => import('../pc/quick-cut.js').then((m) => m.openQuickCut(ctx)), enabled: hasSel }] : []),
     { id: 'export', label: 'Export', group: 'File', keys: ['Mod+E'], run: () => ctx.openExport?.(), typing: 'fields' },
-    { id: 'scriptToVideo', label: 'Script to video', group: 'File', keys: [], run: () => ctx.openScriptVideo?.() },
-    { id: 'shareReview', label: 'Share for review', group: 'File', keys: [], run: () => ctx.openShareReview?.() },
-    { id: 'reviewComments', label: 'Show review comments', group: 'File', keys: [], run: () => ctx.review?.toggle() },
+    ...(pc ? [] : [{ id: 'scriptToVideo', label: 'Script to video', group: 'File', keys: [], run: () => ctx.openScriptVideo?.() }]),
+    ...(pc ? [] : [{ id: 'shareReview', label: 'Share for review', group: 'File', keys: [], run: () => ctx.openShareReview?.() }]),
+    ...(pc ? [] : [{ id: 'reviewComments', label: 'Show review comments', group: 'File', keys: [], run: () => ctx.review?.toggle() }]),
     { id: 'save', label: 'Save now', group: 'File', keys: ['Mod+S'], run: () => ctx.saveNow?.(), typing: 'anywhere' },
 
     { id: 'preferences', label: 'Preferences', group: 'File', keys: ['Mod+Comma'], run: () => ctx.openPreferences?.(), typing: 'fields' },

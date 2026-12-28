@@ -60,12 +60,12 @@ func newer(a, b string) bool {
 	return false
 }
 
-func (u *Updater) check(ctx context.Context) error {
+func (u *Updater) check(ctx context.Context, now bool) error {
 	if plainVersion.FindString(version) == "" {
 		return nil
 	}
 	u.mu.Lock()
-	fresh := time.Since(u.at) < time.Hour
+	fresh := time.Since(u.at) < 5*time.Minute && !now
 	u.at = time.Now()
 	u.mu.Unlock()
 	if fresh {
@@ -105,12 +105,13 @@ func (u *Updater) check(ctx context.Context) error {
 }
 
 func (u *Updater) status(w http.ResponseWriter, r *http.Request) {
-	if err := u.check(r.Context()); err != nil {
+	err := u.check(r.Context(), r.URL.Query().Get("now") != "")
+	if err != nil {
 		log.Print("update: ", err)
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	out := map[string]any{"version": version, "state": u.State, "progress": u.percent, "error": u.failure}
+	out := map[string]any{"version": version, "state": u.State, "progress": u.percent, "error": u.failure, "offline": err != nil}
 	if u.found != nil {
 		out["next"] = u.found.Version
 	}

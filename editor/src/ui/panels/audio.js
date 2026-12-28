@@ -18,6 +18,7 @@ import { toast } from '../dialog.js';
 import { prefs, setPref } from '../prefs.js';
 import { openVoiceoverDialog } from '../voiceover-dialog.js';
 import '../../styles/audio.css';
+import { pc } from '../../pc/bridge.js';
 
 const SFX_RATE = 44100;
 const FAV_TAB = 'audio';
@@ -553,7 +554,7 @@ export function audioTab(ctx) {
       {
         id: 'create-group',
         label: 'Create',
-        children: [{ id: 'voiceover', label: 'Voiceover' }, { id: 'tts', label: 'Text to speech' }],
+        children: [{ id: 'voiceover', label: 'Voiceover' }, ...(pc ? [] : [{ id: 'tts', label: 'Text to speech' }])],
       },
     ],
     menu: () => {
