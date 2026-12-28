@@ -33,8 +33,8 @@ A video editor in one file: `VideoStudio.exe`. No installation, no account. It i
 | `editor/` | The editor (JavaScript). Our additions are mostly in `editor/src/pc/` |
 | `tests/windows.py` | Runs the finished exe on a real Windows machine on GitHub |
 
-Build it with `build.bat` (needs Node 22.12+ and Go 1.24+). Every push is built and tested by GitHub.
-To publish a version: Actions, Build, Run workflow, and type a number such as `2.0.1`.
+Build it with `build.bat` (needs Node 22.12+ and Go 1.24+).
+Or let GitHub build and test it: Actions, Build, Run workflow. With a number such as `2.0.1` it also publishes that version.
 
 ## License
 
