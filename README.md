@@ -18,6 +18,7 @@ A video editor in one file: `VideoStudio.exe`. No installation, no account. It i
 | Updates itself from the Releases here | Home |
 | Import from a link (yt-dlp) | Link button in Media |
 | Find loud moments, mark them or keep only them | Edit menu |
+| Find my kills in a Call of Duty recording (reads the kill feed), mark them or keep only them | Edit menu |
 | Export in the background | Export, In the background |
 | Fit a file size (10 MB for Discord) | Export, Quality |
 

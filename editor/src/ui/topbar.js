@@ -154,6 +154,7 @@ export function createTopbar(ctx) {
       cmd('assistant', { icon: 'effects', checked: Boolean(ctx.assistant?.isOpen) }),
       cmd('splitScenes', { icon: 'scissors', label: 'Split at scene changes...' }),
       cmd('removeSilences', { icon: 'waveform', label: 'Remove silences...' }),
+      cmd('findKills', { icon: 'crosshair', label: 'Find my kills (Call of Duty)...' }),
       cmd('findLoud', { icon: 'waves', label: 'Find loud moments...' }),
       cmd('syncBySound', { icon: 'waveform' }),
       cmd('removeBackground', { icon: 'cutout', label: 'Remove background' }),

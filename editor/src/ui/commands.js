@@ -84,6 +84,7 @@ export function createCommands(ctx) {
     { id: 'crop', label: 'Crop', group: 'Editing', keys: ['Alt+C'], run: () => ctx.openCrop?.(), enabled: () => ['video', 'image'].includes(store.selected?.clip.type) },
     { id: 'splitScenes', label: 'Split at scene changes', group: 'Editing', keys: [], run: () => actions.splitScenes(), enabled: () => store.selected?.clip.type === 'video' },
     { id: 'removeSilences', label: 'Remove silences', group: 'Editing', keys: [], run: () => actions.removeSilences() },
+    { id: 'findKills', label: 'Find my kills', group: 'Editing', keys: [], run: () => import('./kills-dialog.js').then((m) => m.openKillsDialog(ctx)) },
     { id: 'findLoud', label: 'Find loud moments', group: 'Editing', keys: [], run: () => import('./loud-dialog.js').then((m) => m.openLoudDialog(ctx)) },
     { id: 'dub', label: 'Dub into another language', group: 'Editing', keys: [], run: () => import('./dub-dialog.js').then((m) => m.openDubDialog(ctx)) },
     { id: 'assistant', label: 'AI assistant', group: 'Editing', keys: ['Mod+K'], run: () => ctx.assistant?.toggle() },

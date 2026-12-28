@@ -1,0 +1,268 @@
+/**
+ * Find my kills: reads the kill feed of a Call of Duty recording and lists
+ * the player's kills, close ones together, to mark them or keep only them.
+ */
+import { h, announce } from '../lib/dom.js';
+import { icon } from '../lib/icons.js';
+import { US, FRAME_SLACK, clock } from '../lib/time.js';
+import { uid } from '../lib/ids.js';
+import { abortable } from '../lib/abort.js';
+import * as T from '../model/timeline.js';
+import { sourceSpan, localAtSource, sourceOffset } from '../model/speed-curve.js';
+import { findKills, groupKills, nameFrom, DEFAULT_NAME, FRAME_H } from '../media/kill-feed.js';
+import { frameDialogSignal, openFrameDialog } from './frame-dialog.js';
+import { removeRanges } from './panels/transcript.js';
+import { toast } from './dialog.js';
+import { prefs, setPref } from './prefs.js';
+import '../styles/pc.css';
+
+const COLOR = '#f5b83d';
+const LABEL = /^\d+ kills?$/;
+const label = (n) => `${n} kill${n === 1 ? '' : 's'}`;
+
+function videoClip(store) {
+  const ok = (c) => c.type === 'video' && !c.freeze && store.project.assets[c.assetId];
+  const sel = store.selected?.clip;
+  if (sel) return ok(sel) ? sel : null;
+  return (T.mainTrack(store.project)?.clips || []).filter(ok).sort((a, b) => b.duration - a.duration)[0] || null;
+}
+
+export function openKillsDialog(ctx, { find = findKills } = {}) {
+  const { store } = ctx;
+  const lifetime = frameDialogSignal(ctx);
+  if (lifetime.aborted) return null;
+  const clip = videoClip(store);
+  if (!clip) {
+    toast('Select the recording on the timeline first.', { kind: 'info' });
+    return null;
+  }
+  const asset = store.project.assets[clip.assetId];
+  const opts = { before: 6, after: 3, gap: 8, ...(prefs().killOpts || {}) };
+  const number = (key, min, max) => {
+    const el = h('input.input.pref-num', { type: 'number', min, max, step: 1, value: String(opts[key]), id: `kills-${key}` });
+    el.addEventListener('change', () => {
+      const v = Math.round(Number(el.value));
+      opts[key] = Math.min(max, Math.max(min, Number.isFinite(v) ? v : min));
+      el.value = String(opts[key]);
+      setPref('killOpts', { ...opts });
+      if (key === 'gap') choose();
+    });
+    return el;
+  };
+  const row = (text, key, el) => h('div.pref-row', h('label.pref-label', { for: `kills-${key}` }, text), h('span.pref-ctl', el, h('span.pref-unit', 's')));
+  const status = h('p.asset-hint', { role: 'status' }, 'Looking...');
+  const bar = h('span');
+  const track = h('div.progress', { role: 'progressbar', 'aria-label': 'Looking for kills', 'aria-valuemin': '0', 'aria-valuemax': '100' }, bar);
+  const list = h('ul.kill-list', { 'aria-label': 'Kills' });
+  const mark = h('button.btn.primary', { type: 'button', disabled: true }, icon('flag', 16), 'Add markers');
+  const keep = h('button.btn', { type: 'button', disabled: true }, icon('scissors', 16), 'Keep only these');
+  const rename = h('button.btn.small', { type: 'button' }, 'My name looks different...');
+  const close = h('button.btn', { type: 'button' }, 'Close');
+  const ac = new AbortController();
+  const d = openFrameDialog({
+    title: 'Find my kills',
+    body: h('div.prefs', h('p.dialog-text', `Looks for your name in the kill feed of ${asset.name}.`),
+      row('Kills this close count as one play', 'gap', number('gap', 0, 60)), row('Keep before', 'before', number('before', 0, 60)), row('Keep after', 'after', number('after', 1, 60)),
+      status, track, list, h('div.pc-watch', rename)),
+    actions: [close, h('span.spacer'), keep, mark],
+    className: 'prefs-dialog',
+    onClose: () => ac.abort(),
+  }, lifetime);
+  close.addEventListener('click', () => d.close());
+  rename.addEventListener('click', () => {
+    d.close();
+    openNameDialog(ctx, clip);
+  });
+
+  const from = clip.in;
+  const to = clip.in + sourceSpan(clip);
+  const stamp = () => JSON.stringify([store.project.id, store.project.timelineId, (store.nest || []).map((f) => f.id), clip.assetId, clip.in, clip.speed, clip.speedCurve, clip.duration]);
+  const made = stamp();
+  const current = () => {
+    const f = T.findClip(store.project, clip.id);
+    return f && f.clip === clip && stamp() === made;
+  };
+  const at = (sec) => Math.round(clip.start + localAtSource(clip, sec * US - clip.in));
+  let kills = null;
+  let plays = [];
+  const off = new Set(); // plays taken out, by the time of their first kill
+  const chosen = () => plays.filter((p) => !off.has(p.start));
+
+  function choose() {
+    if (!kills) return;
+    plays = groupKills(kills, opts.gap);
+    paint();
+  }
+  function paint() {
+    const n = chosen().length;
+    mark.disabled = keep.disabled = !n;
+    status.textContent = plays.length ? `${label(kills.length)} in ${plays.length} play${plays.length === 1 ? '' : 's'}. Untick what you don't want.`
+      : 'No kills found. If your name or HUD changed, press "My name looks different".';
+    list.replaceChildren(...plays.map((p) => {
+      const box = h('input', { type: 'checkbox', checked: !off.has(p.start), 'aria-label': `Keep ${label(p.kills)} at ${clock(at(p.start))}` });
+      box.addEventListener('change', () => {
+        if (box.checked) off.delete(p.start);
+        else off.add(p.start);
+        mark.disabled = keep.disabled = !chosen().length;
+      });
+      return h('li', box, h('button.btn.small', { type: 'button', onclick: () => store.seek(Math.max(clip.start, at(p.start) - 2 * US)) }, clock(at(p.start))), h('span', label(p.kills)));
+    }));
+  }
+
+  (async () => {
+    try {
+      const blob = await abortable(() => ctx.library.mediaBlob(asset), ac.signal);
+      kills = await find(blob, from / US, to / US, prefs().killName || DEFAULT_NAME, {
+        signal: ac.signal,
+        onProgress: (f) => {
+          const pct = Math.round(Math.min(1, f) * 100);
+          bar.style.width = `${pct}%`;
+          track.setAttribute('aria-valuenow', String(pct));
+          status.textContent = `Looking... ${pct}%`;
+        },
+      });
+      track.remove();
+      choose();
+    } catch (err) {
+      if (ac.signal.aborted) return;
+      console.error(err);
+      track.remove();
+      status.textContent = err?.message || 'This video could not be read.';
+    }
+  })();
+
+  const changed = () => {
+    mark.disabled = keep.disabled = true;
+    status.textContent = 'The clip changed. Open this window again to look at it as it is now.';
+  };
+  mark.addEventListener('click', () => {
+    if (!current()) return void changed();
+    const list2 = chosen();
+    store.update('Mark kills', (p) => {
+      p.markers = p.markers.filter((m) => !(LABEL.test(m.label) && m.time >= clip.start && m.time < T.clipEnd(clip)));
+      for (const x of list2) p.markers.push({ id: uid('m'), time: at(x.start), color: COLOR, label: label(x.kills) });
+      p.markers.sort((a, b) => a.time - b.time);
+    }, { structural: false });
+    toast(`${list2.length} marker${list2.length === 1 ? '' : 's'} added. Shift+Down goes to the next one.`, { kind: 'success' });
+    d.close();
+  });
+  keep.addEventListener('click', () => {
+    if (!current()) return void changed();
+    const list2 = chosen();
+    // Every kill of a play counts, so the time between them stays however far apart they are.
+    const end = T.clipEnd(clip);
+    const spans = list2.map((p) => [at(p.start) - opts.before * US, at(p.end) + opts.after * US]);
+    const cuts = keepSpans(spans, clip.start, end);
+    if (cuts.length && removeRanges(store, cuts, 'Keep kills') === false) {
+      status.textContent = 'Nothing was cut. Unlock the track and try again.';
+      return;
+    }
+    announce(`Kept ${list2.length} plays`);
+    toast(`Kept ${list2.length} play${list2.length === 1 ? '' : 's'}. Undo brings the rest back.`, { kind: 'success' });
+    d.close();
+  });
+  return d;
+}
+
+/** What to cut from start..end so only the spans are left. */
+export function keepSpans(spans, start, end) {
+  const out = [];
+  let at = start;
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    if (a > at) out.push({ start: at, end: Math.min(a, end) });
+    at = Math.max(at, b);
+  }
+  if (at < end) out.push({ start: at, end });
+  return out;
+}
+
+/** Draw a box around the name in the kill feed, on the picture at the playhead. */
+export async function openNameDialog(ctx, clip) {
+  const { store } = ctx;
+  const lifetime = frameDialogSignal(ctx);
+  const asset = store.project.assets[clip.assetId];
+  const inside = store.time >= clip.start && store.time < T.clipEnd(clip);
+  const sec = (clip.in + sourceOffset(clip, inside ? store.time - clip.start : 0)) / US;
+  const canvas = h('canvas.kill-name', { 'aria-label': 'Drag a box around your name' });
+  const status = h('p.asset-hint', { role: 'status' }, 'Loading the picture...');
+  const save = h('button.btn.primary', { type: 'button', disabled: true }, 'Save');
+  const reset = h('button.btn', { type: 'button' }, 'Use "Grim" again');
+  const cancel = h('button.btn', { type: 'button' }, 'Cancel');
+  const d = openFrameDialog({
+    title: 'Show me your name',
+    body: h('div', h('p.dialog-text', 'Drag a tight box around your gold name at the left of a kill. If you don\'t see one, close this, move the playhead just after a kill, and try again.'), h('div.kill-name-scroll', canvas), status),
+    actions: [reset, h('span.spacer'), cancel, save],
+    className: 'kill-name-dialog',
+    closeOnBackdrop: false,
+  }, lifetime);
+  cancel.addEventListener('click', () => d.close());
+  reset.addEventListener('click', () => {
+    setPref('killName', null);
+    d.close();
+    openKillsDialog(ctx);
+  });
+  // The left half of the picture, where the feed is, at the size names are matched in.
+  let picture = null;
+  let k = 1;
+  const g = canvas.getContext('2d');
+  try {
+    const { Input, BlobSource, ALL_FORMATS, VideoSampleSink } = await abortable(() => import('mediabunny'), lifetime);
+    const input = new Input({ source: new BlobSource(await abortable(() => ctx.library.mediaBlob(asset), lifetime)), formats: ALL_FORMATS });
+    try {
+      const sample = await new VideoSampleSink(await input.getPrimaryVideoTrack()).getSample(sec + FRAME_SLACK);
+      if (!sample) throw new Error('This picture could not be read.');
+      k = sample.displayHeight / FRAME_H;
+      picture = new OffscreenCanvas(Math.round(sample.displayWidth / k / 2), FRAME_H);
+      sample.draw(picture.getContext('2d', { willReadFrequently: true }), 0, 0, sample.displayWidth / 2, sample.displayHeight, 0, 0, picture.width, FRAME_H);
+      sample.close();
+    } finally {
+      input.dispose();
+    }
+  } catch (err) {
+    if (!lifetime.aborted) status.textContent = err?.message || 'This picture could not be read.';
+    return d;
+  }
+  canvas.width = picture.width;
+  canvas.height = picture.height;
+  status.textContent = 'Drag a box around your name.';
+  let box = null;
+  let start = null;
+  const paint = () => {
+    g.drawImage(picture, 0, 0);
+    if (!box) return;
+    g.strokeStyle = COLOR;
+    g.lineWidth = 2;
+    g.strokeRect(box.x - 1, box.y - 1, box.w + 2, box.h + 2);
+  };
+  const point = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) * canvas.width) / r.width, ((e.clientY - r.top) * canvas.height) / r.height];
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    start = point(e);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    const [x, y] = point(e);
+    box = { x: Math.max(0, Math.round(Math.min(x, start[0]))), y: Math.max(0, Math.round(Math.min(y, start[1]))), w: Math.round(Math.abs(x - start[0])), h: Math.round(Math.abs(y - start[1])) };
+    save.disabled = box.w < 12 || box.h < 10 || box.w > 500 || box.h > 80;
+    paint();
+  });
+  canvas.addEventListener('pointerup', () => (start = null));
+  save.addEventListener('click', () => {
+    const { data } = picture.getContext('2d').getImageData(box.x, box.y, box.w, box.h);
+    const name = nameFrom(data, box.w, box.h, box.x, box.y);
+    if (!name) {
+      status.textContent = 'There is no gold name in that box. Draw it tightly around your name.';
+      return;
+    }
+    setPref('killName', name);
+    d.close();
+    openKillsDialog(ctx);
+  });
+  paint();
+  // Start where the feed usually is.
+  canvas.parentElement.scrollTop = canvas.getBoundingClientRect().height * 0.4;
+  return d;
+}
