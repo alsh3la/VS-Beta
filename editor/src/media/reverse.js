@@ -4,6 +4,7 @@
  * re-encoded in reverse order; long groups are processed in slices so memory
  * stays bounded (at most SLICE decoded frames are held at once).
  */
+import { mainAudioTrack } from './main-audio.js';
 import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, EncodedPacketSink, Output, BufferTarget,
   Mp4OutputFormat, WebMOutputFormat, VideoSampleSource, AudioSampleSource, VideoSample, AudioSample, QUALITY_HIGH,
@@ -49,7 +50,7 @@ export async function reverseFile(blob, name, { onProgress, signal } = {}) {
   const open = new Set();
   try {
     const video = await input.getPrimaryVideoTrack();
-    const audio = await input.getPrimaryAudioTrack();
+    const audio = await mainAudioTrack(input);
     if (!video) throw new Error('This file has no video to reverse.');
     const duration = await input.computeDuration();
     const useMp4 = await canEncodeVideo('avc');

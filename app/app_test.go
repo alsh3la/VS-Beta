@@ -213,7 +213,7 @@ func TestInstall(t *testing.T) {
 	}))
 	defer s.Close()
 	dir := t.TempDir()
-	tl := tool{"ffmpeg.exe", s.URL + "/ff.zip", s.URL + "/sums", "ff.zip", []string{"ffmpeg.exe"}}
+	tl := tool{"ffmpeg.exe", s.URL + "/ff.zip", s.URL + "/sums", "ff.zip", []string{"ffmpeg.exe"}, ""}
 	if err := install(context.Background(), dir, tl, func(float64) {}); err != nil {
 		t.Fatal(err)
 	}

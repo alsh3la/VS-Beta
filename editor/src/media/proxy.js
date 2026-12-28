@@ -12,6 +12,7 @@
  *
  * Mediabunny is passed in (mb) so tests can stand in fakes.
  */
+import { mainAudioTrack } from './main-audio.js';
 
 /** Codecs to try, fastest to decode first, with their container. */
 export const PROXY_CODECS = [
@@ -66,7 +67,7 @@ export async function generateProxy({ blob, plan, open, onProgress, signal, mb }
     const target = writable ? new mb.StreamTarget(writable, { chunked: true }) : new mb.BufferTarget();
     const format = choice.ext === 'mp4' ? new mb.Mp4OutputFormat() : new mb.WebMOutputFormat();
     const output = new mb.Output({ format, target });
-    const audioTrack = plan.hasAudio ? await input.getPrimaryAudioTrack() : null;
+    const audioTrack = plan.hasAudio ? await mainAudioTrack(input) : null;
     const conversion = await mb.Conversion.init({
       input,
       output,

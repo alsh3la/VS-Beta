@@ -121,6 +121,11 @@ export const addWatch = () => answer('watch', { method: 'POST' });
 export const removeWatch = (path) => ask('watch', { method: 'DELETE', json: { path } });
 export const setGrim = (on) => ask('grim', { method: 'POST', json: { on } });
 
+export const setNvidia = (on) => ask('nvidia', { method: 'POST', json: { on } });
+export const updateState = () => answer('update');
+export const startUpdate = () => ask('update', { method: 'POST' });
+export const restartApp = () => ask('update/restart', { method: 'POST' });
+
 /** Save an exported file into the exports folder: { name, path }. */
 export const saveExport = (name, blob) => answer(`exports/${encodeURIComponent(name)}`, { method: 'PUT', body: blob });
 
@@ -143,22 +148,39 @@ export const inbox = () => answer('inbox');
 export const inboxFile = (item, signal) => fileFrom(`inbox/${item.id}`, item.name, `inbox:${item.id}`, signal);
 export const inboxDone = (ids) => ask('inbox/done', { method: 'POST', json: { ids } });
 
-/**
- * Download the video behind a link and return it as a File. onProgress gets
- * { state: 'tools' | 'reading' | 'downloading', progress, text }.
- */
-export async function downloadLink(url, { quality = '1080', signal, onProgress } = {}) {
-  const { id } = await answer('links', { method: 'POST', json: { url, quality } });
+/** Follow a job of the app until it is done. A failed or stopped one is cleared. */
+async function follow({ id }, { signal, onProgress } = {}) {
   const clear = () => ask(`links/${id}`, { method: 'DELETE' }).catch(() => {});
   try {
     for (;;) {
       signal?.throwIfAborted();
       const job = await answer(`links/${id}`, { signal });
       if (job.state === 'error') throw new Error(job.error);
-      if (job.state === 'done') return { file: await fileFrom(`links/${id}/file`, job.name, `link:${id}`, signal), clear };
+      if (job.state === 'done') return { job, clear };
       onProgress?.(job);
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 400));
     }
+  } catch (err) {
+    clear();
+    throw err;
+  }
+}
+
+/** Copy part of a media file into the exports folder: { media, name, from, to, mix } (seconds) => { name, early }. */
+export async function cutClip(what, opts) {
+  const { job, clear } = await follow(await answer('cut', { method: 'POST', json: what }), opts);
+  clear();
+  return job;
+}
+
+/**
+ * Download the video behind a link and return it as a File. onProgress gets
+ * { state: 'tools' | 'reading' | 'downloading', progress, text }.
+ */
+export async function downloadLink(url, { quality = '1080', signal, onProgress } = {}) {
+  const { job, clear } = await follow(await answer('links', { method: 'POST', json: { url, quality } }), { signal, onProgress });
+  try {
+    return { file: await fileFrom(`links/${job.id}/file`, job.name, `link:${job.id}`, signal), clear };
   } catch (err) {
     clear();
     throw err;

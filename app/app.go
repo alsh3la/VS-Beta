@@ -20,11 +20,13 @@ import (
 
 // Config is %LOCALAPPDATA%\VideoStudio\config.json.
 type Config struct {
-	Folder   string   `json:"folder"`             // projects and media
-	Watch    []Watch  `json:"watch"`              // folders whose new files are offered
-	SkipGrim bool     `json:"skipGrim,omitempty"` // don't offer files Grim receives from the iPhone
-	GrimFrom int64    `json:"grimFrom"`           // files Grim received after this (Unix ms)
-	Done     []string `json:"done"`               // inbox files already added or dismissed
+	Folder     string   `json:"folder"`               // projects and media
+	Watch      []Watch  `json:"watch"`                // folders whose new files are offered
+	SkipNvidia bool     `json:"skipNvidia,omitempty"` // don't offer clips from the NVIDIA overlay
+	NvidiaFrom int64    `json:"nvidiaFrom"`
+	SkipGrim   bool     `json:"skipGrim,omitempty"` // don't offer files Grim receives from the iPhone
+	GrimFrom   int64    `json:"grimFrom"`           // files Grim received after this (Unix ms)
+	Done       []string `json:"done"`               // inbox files already added or dismissed
 }
 
 type Watch struct {
@@ -40,6 +42,7 @@ type App struct {
 	config Config
 	inbox  *Inbox
 	links  *Links
+	update *Updater
 	picker sync.Mutex // one folder window at a time
 }
 
@@ -57,7 +60,15 @@ func newApp(data string) *App {
 	if a.config.GrimFrom == 0 {
 		a.config.GrimFrom = time.Now().UnixMilli()
 	}
+	if a.config.NvidiaFrom == 0 {
+		a.config.NvidiaFrom = time.Now().UnixMilli()
+	}
 	a.save()
+	exe, err := os.Executable()
+	if err != nil {
+		log.Print("exe: ", err)
+	}
+	a.update = &Updater{app: a, source: latestRelease, exe: exe}
 	a.inbox = &Inbox{app: a, sizes: map[string]seen{}}
 	a.links = &Links{app: a, jobs: map[string]*Link{}}
 	os.RemoveAll(a.links.folder()) // what an earlier run left
@@ -96,6 +107,11 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/watch", a.addWatch)
 	m.HandleFunc("DELETE /api/watch", a.removeWatch)
 	m.HandleFunc("POST /api/grim", a.setGrim)
+	m.HandleFunc("POST /api/nvidia", a.setNvidia)
+	m.HandleFunc("GET /api/update", a.update.status)
+	m.HandleFunc("POST /api/update", a.update.start)
+	m.HandleFunc("POST /api/update/restart", a.update.restart)
+	m.HandleFunc("POST /api/cut", a.links.cut)
 	m.HandleFunc("GET /api/inbox", a.inbox.list)
 	m.HandleFunc("GET /api/inbox/{id}", a.inbox.read)
 	m.HandleFunc("POST /api/inbox/done", a.inbox.done)
@@ -134,7 +150,7 @@ func body(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 
 func (a *App) state(w http.ResponseWriter, r *http.Request) {
-	grim := grimFolder()
+	grim, nvidia := grimFolder(), nvidiaFolder()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	watch := []string{}
@@ -142,7 +158,8 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 		watch = append(watch, x.Path)
 	}
 	reply(w, map[string]any{"version": version, "folder": a.config.Folder, "exports": exportsFolder(), "watch": watch,
-		"grim": map[string]any{"folder": grim, "on": !a.config.SkipGrim}, "tools": toolsReady(a.data)})
+		"grim":   map[string]any{"folder": grim, "on": !a.config.SkipGrim},
+		"nvidia": map[string]any{"folder": nvidia, "on": !a.config.SkipNvidia}, "ffmpeg": exists(tool1(a.data, "ffmpeg")), "tools": toolsReady(a.data)})
 }
 
 /* Files ---------------------------------------------------------------------- */
@@ -455,6 +472,21 @@ func (a *App) setGrim(w http.ResponseWriter, r *http.Request) {
 	reply(w, true)
 }
 
+func (a *App) setNvidia(w http.ResponseWriter, r *http.Request) {
+	var q struct{ On bool }
+	if !body(w, r, &q) {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if q.On && a.config.SkipNvidia {
+		a.config.NvidiaFrom = time.Now().UnixMilli()
+	}
+	a.config.SkipNvidia = !q.On
+	a.save()
+	reply(w, true)
+}
+
 // reveal opens the projects folder, or shows an export in its folder.
 func (a *App) reveal(w http.ResponseWriter, r *http.Request) {
 	var q struct{ What, Name string }
@@ -481,7 +513,17 @@ func (a *App) reveal(w http.ResponseWriter, r *http.Request) {
 var badName = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]+`)
 
 func (a *App) saveExport(w http.ResponseWriter, r *http.Request) {
-	name := strings.Trim(badName.ReplaceAllString(r.PathValue("name"), "-"), " .")
+	p, err := storeExport(r.PathValue("name"), r.Body, r.ContentLength)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "The video couldn't be saved.", err)
+		return
+	}
+	reply(w, map[string]string{"name": filepath.Base(p), "path": p})
+}
+
+// storeExport saves into the exports folder under a name nothing there has, and returns its path.
+func storeExport(name string, from io.Reader, size int64) (string, error) {
+	name = strings.Trim(badName.ReplaceAllString(name, "-"), " .")
 	ext := filepath.Ext(name)
 	base := strings.TrimSpace(strings.TrimSuffix(name, ext))
 	if base == "" || !filepath.IsLocal(name) {
@@ -492,9 +534,5 @@ func (a *App) saveExport(w http.ResponseWriter, r *http.Request) {
 	for n := 2; exists(p); n++ {
 		p = filepath.Join(dir, base+" "+strconv.Itoa(n)+ext)
 	}
-	if err := writeFile(p, r.Body, r.ContentLength); err != nil {
-		fail(w, http.StatusInternalServerError, "The video couldn't be saved.", err)
-		return
-	}
-	reply(w, map[string]string{"name": filepath.Base(p), "path": p})
+	return p, writeFile(p, from, size)
 }

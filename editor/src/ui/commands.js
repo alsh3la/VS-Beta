@@ -8,6 +8,7 @@ import { US, frameIndex } from '../lib/time.js';
 import { editPoint, findClip } from '../model/timeline.js';
 import { isMulticam } from '../model/multicam.js';
 import { prefs, setPref } from './prefs.js';
+import { pc } from '../pc/bridge.js';
 import { KEY_LAYOUTS, DEFAULT_LAYOUT, findLayout, layoutKeys, findConflicts } from './shortcut-layouts.js';
 
 /** Groups shown in the Keyboard shortcuts dialog. */
@@ -153,6 +154,7 @@ export function createCommands(ctx) {
     { id: 'renameTimeline', label: 'Rename timeline', group: 'File', keys: [], run: () => ctx.timelines?.rename() },
     { id: 'prevTimeline', label: 'Previous timeline', group: 'File', keys: [], run: () => stepTimeline(-1), enabled: () => (ctx.timelines?.list().length || 0) > 1 },
     { id: 'nextTimeline', label: 'Next timeline', group: 'File', keys: [], run: () => stepTimeline(1), enabled: () => (ctx.timelines?.list().length || 0) > 1 },
+    ...(pc ? [{ id: 'quickCut', label: 'Save clip instantly', group: 'File', keys: ['Mod+Shift+S'], run: () => import('../pc/quick-cut.js').then((m) => m.openQuickCut(ctx)), enabled: hasSel }] : []),
     { id: 'export', label: 'Export', group: 'File', keys: ['Mod+E'], run: () => ctx.openExport?.(), typing: 'fields' },
     { id: 'scriptToVideo', label: 'Script to video', group: 'File', keys: [], run: () => ctx.openScriptVideo?.() },
     { id: 'shareReview', label: 'Share for review', group: 'File', keys: [], run: () => ctx.openShareReview?.() },

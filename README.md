@@ -11,7 +11,11 @@ A video editor in one file: `VideoStudio.exe`. No installation, no account. It i
 | --- | --- |
 | Projects are normal files in a folder you choose | Home, or Preferences |
 | Files sent from Grim on the iPhone join the open project | New files button in Media |
-| Watched folders (OBS, ShadowPlay) | New files, Watch a folder |
+| NVIDIA overlay clips join the open project | New files (on by itself) |
+| Watched folders (OBS) | New files, Watch a folder |
+| A microphone recorded on its own track gets its own track | By itself |
+| Save a clip instantly, without encoding it again | File menu, Ctrl+Shift+S |
+| Updates itself from the Releases here | Home |
 | Import from a link (yt-dlp) | Link button in Media |
 | Find loud moments, mark them or keep only them | Edit menu |
 | Export in the background | Export, In the background |
@@ -34,7 +38,7 @@ A video editor in one file: `VideoStudio.exe`. No installation, no account. It i
 | `tests/windows.py` | Runs the finished exe on a real Windows machine on GitHub |
 
 Build it with `build.bat` (needs Node 22.12+ and Go 1.24+).
-Or let GitHub build and test it: Actions, Build, Run workflow. With a number such as `2.0.1` it also publishes that version.
+Or let GitHub build and test it: Actions, Build, Run workflow. With a number such as `2.1.0` it also publishes that version.
 
 ## License
 

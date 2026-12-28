@@ -139,3 +139,11 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+.pc-update {
+  margin-top: 8px;
+}
+
+.pc-update[hidden] {
+  display: none;
+}

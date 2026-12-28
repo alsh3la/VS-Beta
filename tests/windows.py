@@ -1,13 +1,15 @@
 """Runs the finished VideoStudio.exe the way a person would, on a real Windows machine with Edge.
 
-    python tests/windows.py app/VideoStudio.exe
+    python tests/windows.py app/VideoStudio.exe app/Old.exe
 """
+import hashlib
 import http.server
 import json
 import math
 import os
 import pathlib
 import random
+import shutil
 import struct
 import subprocess
 import sys
@@ -16,15 +18,18 @@ import threading
 import time
 import urllib.request
 import wave
+import winreg
 
 from playwright.sync_api import sync_playwright
 
 EXE = str(pathlib.Path(sys.argv[1]).resolve())
+OLD = pathlib.Path(sys.argv[2]).resolve()
 SHOTS = pathlib.Path("screenshots")
 SHOTS.mkdir(exist_ok=True)
 HOME = pathlib.Path(tempfile.mkdtemp(prefix="vs-"))
 DATA = HOME / "VideoStudio"
 RECORDINGS = HOME / "OBS"
+REPLAYS = HOME / "NVIDIA"
 URL = "http://127.0.0.1:55170"
 ENV = {**os.environ, "LOCALAPPDATA": str(HOME)}
 
@@ -64,11 +69,16 @@ def sound(path, seconds=40, shouts=((12, 13.5), (28, 29))):
 
 def server_part():
     RECORDINGS.mkdir()
+    REPLAYS.mkdir()
+    # Where the NVIDIA overlay says it saves.
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\NVIDIA Corporation\Global\ShadowPlay\NVSPCAPS") as key:
+        winreg.SetValueEx(key, "DefaultPathW", 0, winreg.REG_BINARY, (str(REPLAYS) + "\0").encode("utf-16-le"))
     DATA.mkdir()
     (DATA / "config.json").write_text(json.dumps({"watch": [{"path": str(RECORDINGS), "from": 1}]}))
     app = subprocess.Popen([EXE, "--serve"], env=ENV)
     state = until("the app answers", lambda: api("state"))
     print(state)
+    assert state["nvidia"]["folder"] == str(REPLAYS), state["nvidia"]
     ok("starts, projects in " + state["folder"])
 
     # A file is offered only once its recorder lets go of it.
@@ -148,11 +158,77 @@ def editor_part():
         assert "h264" in probe, probe
         ok(f"exports in the background, {size / 1e6:.1f} MB")
         page.wait_for_timeout(2500)
+
+        # A replay with the microphone on its own track, as the overlay saves it.
+        name = "Valorant 2026.12.28 - 07.10.22.03.DVR.mp4"
+        (REPLAYS / "Valorant").mkdir()
+        subprocess.run([str(DATA / "Tools" / "ffmpeg.exe"), "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=60:duration=12",
+                        "-f", "lavfi", "-i", "sine=440:duration=12", "-f", "lavfi", "-i", "sine=1000:duration=12", "-map", "0:v", "-map", "1:a", "-map", "2:a",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-g", "120", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a:1", "192k", str(REPLAYS / "Valorant" / name)], check=True)
+        page.click("text=Add to timeline")
+        page.wait_for_selector('.tl-clip.type-audio[aria-label*="Microphone"]')
+        ok("an NVIDIA replay arrives with its microphone track")
+        page.click('.tl-clip.type-video[aria-label*="Valorant"]')
+        page.click('.menubar-item:has-text("File")')
+        page.click("text=Save clip instantly")
+        page.click("dialog[open] .btn.primary")
+        cut = until("the instant cut", lambda: next(iter(folder.glob("*cut.mp4")), None), 60)
+        page.screenshot(path=SHOTS / "nvidia.png")
+        streams = subprocess.run([str(DATA / "Tools" / "ffprobe.exe"), "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(cut)],
+                                 capture_output=True, text=True, check=True).stdout.split()
+        assert streams == ["h264", "aac"], streams
+        ok("saves a clip instantly, its sound tracks mixed")
+        page.wait_for_timeout(2500)
         c.close()
         assert not errors, errors
     projects = pathlib.Path(api("state")["folder"])
     assert list((projects / "projects").glob("*.json")) and list((projects / "media").iterdir())
     ok("the project is on the disk")
+
+
+def close_edge():
+    find = f"Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object {{ $_.CommandLine -like '*{DATA.name}*Profile*' }}"
+    subprocess.run(["powershell", "-NoProfile", "-Command", find + " | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"], check=True)
+
+
+def update_part():
+    """Version 0.0.1 finds, installs and hands over to the new one while its window stays open."""
+    new = pathlib.Path(EXE).read_bytes()
+    release = {"tag_name": "v9.9.9", "assets": [{"name": "VideoStudio.exe", "browser_download_url": "http://127.0.0.1:55180/exe", "digest": "sha256:" + hashlib.sha256(new).hexdigest()}]}
+
+    class Releases(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            data = new if self.path == "/exe" else json.dumps(release).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 55180), Releases).serve_forever, daemon=True).start()
+    mine = HOME / "My apps" / "VideoStudio.exe"
+    mine.parent.mkdir()
+    shutil.copy(OLD, mine)
+    app = subprocess.Popen([str(mine)], env=ENV)
+    until("the update is found", lambda: api("update").get("next") == "9.9.9")
+    api("update", {}, "POST")
+    until("the update is installed", lambda: api("update")["state"] == "ready")
+    api("update/restart", {}, "POST")
+    # Published as another version, the new file is what matters here: it answers, with the window still open.
+    until("the new version takes over", lambda: app.poll() is not None and api("update")["version"] != "0.0.1", 30)
+    assert mine.read_bytes() == new
+    until("the old file is cleaned up", lambda: not (mine.parent / "VideoStudio.old.exe").exists(), 30)
+    time.sleep(6)
+    assert api("state")["version"] != "0.0.1", "closed while its window is open"
+    close_edge()
+
+    def gone():
+        try:
+            api("state")
+        except OSError:
+            return True
+
+    until("the new version closes with its window", gone, 40)
+    ok("updates itself")
 
 
 def window_part():
@@ -161,8 +237,7 @@ def window_part():
     until("the Edge window opens", lock.exists)
     time.sleep(6)
     assert app.poll() is None, "the app closed while its window is open"
-    find = f"Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object {{ $_.CommandLine -like '*{DATA.name}*Profile*' }}"
-    subprocess.run(["powershell", "-NoProfile", "-Command", find + " | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"], check=True)
+    close_edge()
     until("the app closes with its window", lambda: app.poll() is not None, 40)
     ok("opens its own window and closes with it")
 
@@ -176,4 +251,5 @@ finally:
     app.terminate()
     app.wait()
 window_part()
+update_part()
 print("All good.")

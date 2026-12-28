@@ -120,15 +120,27 @@ func openWindow(data string) error {
 		"--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows").Run()
 	// The browser can restart itself (after an update) or be opened again meanwhile: it holds this file
 	// for as long as any window of this profile is open.
-	for time.Sleep(3 * time.Second); exists(filepath.Join(profile, "lockfile")); time.Sleep(2 * time.Second) {
-	}
+	waitForWindows(data)
 	return err
+}
+
+func waitForWindows(data string) {
+	for time.Sleep(3 * time.Second); exists(filepath.Join(data, "Profile", "lockfile")); time.Sleep(2 * time.Second) {
+	}
 }
 
 func main() {
 	data := dataFolder()
 	os.MkdirAll(data, 0o700)
-	listener, err := net.Listen("tcp", addr)
+	mode := ""
+	if len(os.Args) > 1 {
+		mode = os.Args[1]
+	}
+	listen := func() (net.Listener, error) { return net.Listen("tcp", addr) }
+	if mode == "--takeover" { // started by the version before, whose window is still open
+		listen = takeover
+	}
+	listener, err := listen()
 	if err != nil {
 		if alreadyRunning() {
 			openWindow(data)
@@ -142,11 +154,24 @@ func main() {
 	}
 	app := newApp(data)
 	defer app.close()
-	if len(os.Args) > 1 && os.Args[1] == "--serve" { // only the server, for testing
+	if mode == "--serve" { // only the server, for testing
 		http.Serve(listener, handler(app))
 		return
 	}
+	if exe, err := os.Executable(); err == nil {
+		// What the last update left. The old version can take a moment to end.
+		go func() {
+			for i := 0; i < 20 && exists(oldExe(exe)); i++ {
+				os.Remove(oldExe(exe))
+				time.Sleep(time.Second)
+			}
+		}()
+	}
 	go http.Serve(listener, handler(app))
+	if mode == "--takeover" {
+		waitForWindows(data)
+		return
+	}
 	if err := openWindow(data); err != nil {
 		if err == exec.ErrNotFound {
 			message("Video Studio needs Microsoft Edge or Google Chrome.")
