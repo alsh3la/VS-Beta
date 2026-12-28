@@ -125,7 +125,8 @@ def editor_part():
         page.wait_for_selector(".loud-list button")
         found = [b.inner_text() for b in page.query_selector_all(".loud-list button")]
         page.screenshot(path=SHOTS / "loud-moments.png")
-        assert found == ["00:12", "00:28"], found
+        # The shouts last from 12 to 13.5 and from 28 to 29: any time inside them is right.
+        assert len(found) == 2 and found[0] in ("00:12", "00:13") and found[1] in ("00:28", "00:29"), found
         page.click("text=Keep only these")
         ok("finds the loud moments")
 
