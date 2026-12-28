@@ -193,3 +193,24 @@
   display: grid;
   gap: 10px;
 }
+
+.highlights-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.78);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.highlights-bar .icon-btn {
+  color: #fff;
+}

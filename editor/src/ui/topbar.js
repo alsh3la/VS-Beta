@@ -159,6 +159,7 @@ export function createTopbar(ctx) {
       cmd('removeSilences', { icon: 'waveform', label: 'Remove silences...' }),
       cmd('gameLook', { icon: 'palette', label: 'Game look (all videos)', checked: hasGameLook(store.project) }),
       cmd('findKills', { icon: 'crosshair', label: 'Find my kills (Call of Duty)...' }),
+      cmd('playHighlights', { icon: 'play', label: 'Play highlights only' }),
       cmd('findLoud', { icon: 'waves', label: 'Find loud moments...' }),
       cmd('syncBySound', { icon: 'waveform' }),
       cmd('removeBackground', { icon: 'cutout', label: 'Remove background' }),
