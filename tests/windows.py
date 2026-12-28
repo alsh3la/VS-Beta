@@ -233,12 +233,46 @@ def update_part():
     ok("updates itself")
 
 
+def taskbar():
+    """What the taskbar knows about the open window: { property: text }."""
+    code = r"""
+Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IStore { void GetCount(out uint n); void GetAt(uint i, out Key k); void GetValue(ref Key k, out Var v); void SetValue(ref Key k, ref Var v); void Commit(); }
+[StructLayout(LayoutKind.Sequential, Pack=4)] public struct Key { public Guid f; public uint id; }
+[StructLayout(LayoutKind.Sequential)] public struct Var { public ushort t; public ushort a, b, c; public IntPtr p; public IntPtr q; }
+public static class W {
+  [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid g, [MarshalAs(UnmanagedType.Interface)] out IStore s);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  public static void Show() {
+    for (IntPtr h = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Chrome_WidgetWin_1", null); h != IntPtr.Zero; h = FindWindowEx(IntPtr.Zero, h, "Chrome_WidgetWin_1", null)) {
+      if (!IsWindowVisible(h)) continue;
+      var g = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"); IStore s;
+      if (SHGetPropertyStoreForWindow(h, ref g, out s) != 0) continue;
+      for (uint i = 2; i <= 5; i++) { var k = new Key { f = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), id = i }; Var v; s.GetValue(ref k, out v); Console.WriteLine(i + "=" + (v.t == 31 ? Marshal.PtrToStringUni(v.p) : "")); }
+    }
+  }
+}
+'@
+[W]::Show()"""
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", code], capture_output=True, text=True)
+    print(out.stdout, out.stderr[-500:])
+    return out.stdout
+
+
 def window_part():
     app = subprocess.Popen([EXE], env=ENV)
     lock = DATA / "Profile" / "lockfile"
     until("the Edge window opens", lock.exists)
     time.sleep(6)
     assert app.poll() is None, "the app closed while its window is open"
+    known = taskbar()
+    assert "5=RS.VideoStudio" in known and f'2="{EXE}"' in known and f"3={EXE},0" in known, "the taskbar takes the window for the browser's\n" + (DATA / "log.txt").read_text()
+    until("the icon is refreshed", lambda: (DATA / "icon.txt").exists(), 20)
+    ok("has its own name and icon in the taskbar")
     close_edge()
     until("the app closes with its window", lambda: app.poll() is not None, 40)
     ok("opens its own window and closes with it")

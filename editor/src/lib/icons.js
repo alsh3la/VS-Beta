@@ -220,7 +220,7 @@ export function icon(name, size = 16, extraClass = '') {
 /** The app icon (public/app-icon.png). Decorative like the glyphs above. */
 export function appIcon(size = 24, extraClass = '') {
   const el = document.createElement('img');
-  el.src = './app-icon.png';
+  el.src = './app-icon.png?v=2';
   el.alt = '';
   el.width = size;
   el.height = size;
