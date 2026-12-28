@@ -1,0 +1,141 @@
+/* Windows app: new files, links and the projects folder. */
+
+.pc-files,
+.pc-places {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pc-files {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.pc-files li,
+.pc-places li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.pc-files .pc-none {
+  color: var(--text-2);
+}
+
+.pc-file-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.pc-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-file-text .pref-hint,
+.pc-path {
+  overflow-wrap: anywhere;
+}
+
+.pc-watch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.pc-watch .btn {
+  flex: none;
+}
+
+.pc-link-dialog .pref-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pc-link-dialog .progress[hidden] {
+  display: none;
+}
+
+/* How many new files are waiting, on the media panel's button. */
+.pc-inbox-btn {
+  position: relative;
+}
+
+.pc-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.pc-count[hidden] {
+  display: none;
+}
+
+.home-side .pc-folder {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.loud-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 6px;
+}
+
+.loud-list button {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A background export's own small window. */
+.export-window {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-height: 100vh;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.export-window h1 {
+  margin: 0;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-window p {
+  margin: 0;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.export-window-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

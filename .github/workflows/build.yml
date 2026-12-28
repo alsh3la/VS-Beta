@@ -1,0 +1,76 @@
+# Builds VideoStudio.exe, runs it on a real Windows machine with Edge, and publishes a release when asked:
+#   Actions › Build › Run workflow, with a version number. Without one it only builds and tests.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, such as 2.0.1 (empty: only build and test)'
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: editor/package-lock.json }
+      - uses: actions/setup-go@v6
+        with: { go-version-file: app/go.mod, cache: false }
+      - run: npm ci
+        working-directory: editor
+      - run: npm test
+        working-directory: editor
+      - run: mkdir -p dist && touch dist/index.html && go vet ./... && go test ./...
+        working-directory: app
+
+  windows:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: editor/package-lock.json }
+      - uses: actions/setup-go@v6
+        with: { go-version-file: app/go.mod, cache: false }
+      - name: Build
+        shell: bash
+        run: |
+          if [[ -n "$VERSION" && ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "The version must look like 2.0.1"; exit 1; fi
+          (cd editor && npm ci && npm run build)
+          rm -rf app/dist && cp -r editor/dist app/dist
+          cd app && go vet . && go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=${VERSION:-dev}" -o VideoStudio.exe .
+      - name: Run it on Windows with Edge
+        run: |
+          pip install --quiet playwright
+          python tests/windows.py app/VideoStudio.exe
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v5
+        with: { name: VideoStudio, path: app/VideoStudio.exe }
+
+  release:
+    needs: [test, windows]
+    if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v6
+        with: { name: VideoStudio }
+      - run: gh release create "v$VERSION" VideoStudio.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Video Studio $VERSION" --generate-notes

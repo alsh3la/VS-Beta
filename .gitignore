@@ -1,0 +1,4 @@
+app/dist/
+app/VideoStudio.exe
+node_modules/
+__pycache__/
