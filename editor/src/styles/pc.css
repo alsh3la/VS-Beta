@@ -227,3 +227,16 @@
 .export-look .btn {
   justify-self: end;
 }
+
+.montage-videos {
+  display: grid;
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.montage-videos label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

@@ -6,6 +6,7 @@ import { mainTrack } from '../model/timeline.js';
 import { openDialog, toast } from './dialog.js';
 import { segmented } from './controls.js';
 import { prefs, setPref } from './prefs.js';
+import { hudFor } from './kills-dialog.js';
 
 export async function openTikTok(ctx) {
   const { store } = ctx;
@@ -13,7 +14,7 @@ export async function openTikTok(ctx) {
     toast('Add a video to the timeline first.', { kind: 'info' });
     return;
   }
-  let layout = TIKTOK_LAYOUTS.some((l) => l.id === prefs().tiktokLayout) ? prefs().tiktokLayout : 'fill';
+  let layout = TIKTOK_LAYOUTS.some((l) => l.id === prefs().tiktokLayout) ? prefs().tiktokLayout : 'hud';
   const hint = h('p.asset-hint', { role: 'status' });
   const say = () => (hint.textContent = TIKTOK_LAYOUTS.find((l) => l.id === layout).hint);
   say();
@@ -38,7 +39,7 @@ export async function openTikTok(ctx) {
   if (!id) return;
   store.update('TikTok version', (p) => {
     renameTimeline(p, id, `${from || 'Timeline'} TikTok`);
-    makeVertical(p, layout);
+    makeVertical(p, layout, hudFor());
   });
   toast('The vertical copy is open. The first one is under File, Timelines.', { kind: 'success', duration: 12_000, action: { label: 'Export', onClick: () => ctx.openExport({ preset: store.project.settings.fps > 30 ? 'tiktok60' : 'tiktok30' }) } });
 }
