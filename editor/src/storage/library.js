@@ -466,6 +466,19 @@ export class Library extends Emitter {
     return asset;
   }
 
+  /** The sound tracks of a video after its first one, stored as audio: { assets, skipped }. */
+  async importSounds(file, video, { signal } = {}) {
+    const { extraSounds } = await import('../media/sound-tracks.js');
+    const { files, skipped } = await extraSounds(file, { signal });
+    const assets = [];
+    for (const f of files) {
+      const asset = await this.importFile(f, { origin: video.origin });
+      if (video.folder) asset.folder = video.folder;
+      assets.push(asset);
+    }
+    return { assets, skipped };
+  }
+
   /**
    * Add media made in the app or read from a project file: fingerprint the
    * blob, store it, and return the asset (fields describe it). Resolves once

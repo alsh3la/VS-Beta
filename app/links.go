@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +34,14 @@ type tool struct {
 	sums  string
 	asset string   // its line in the checksums
 	zip   []string // files to take out of a zip; nil: the download is the program itself
+	sum   string   // the checksum itself, when it is known already
+}
+
+func tool1(data, name string) string {
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.Join(toolsFolder(data), name)
 }
 
 const releases = "https://github.com/%s/releases/latest/download/%s"
@@ -42,14 +51,14 @@ func tools() []tool { return toolsFor(runtime.GOOS) }
 func toolsFor(system string) []tool {
 	at := func(repo, file string) string { return fmt.Sprintf(releases, repo, file) }
 	if system != "windows" { // for tests
-		return []tool{{"yt-dlp", at("yt-dlp/yt-dlp", "yt-dlp_linux"), at("yt-dlp/yt-dlp", "SHA2-256SUMS"), "yt-dlp_linux", nil}}
+		return []tool{{"yt-dlp", at("yt-dlp/yt-dlp", "yt-dlp_linux"), at("yt-dlp/yt-dlp", "SHA2-256SUMS"), "yt-dlp_linux", nil, ""}}
 	}
 	ff := "ffmpeg-master-latest-win64-gpl.zip"
 	deno := "deno-x86_64-pc-windows-msvc.zip"
 	return []tool{
-		{"yt-dlp.exe", at("yt-dlp/yt-dlp", "yt-dlp.exe"), at("yt-dlp/yt-dlp", "SHA2-256SUMS"), "yt-dlp.exe", nil},
-		{"ffmpeg.exe", at("yt-dlp/FFmpeg-Builds", ff), at("yt-dlp/FFmpeg-Builds", "checksums.sha256"), ff, []string{"ffmpeg.exe", "ffprobe.exe"}},
-		{"deno.exe", at("denoland/deno", deno), at("denoland/deno", deno+".sha256sum"), "", []string{"deno.exe"}},
+		{"yt-dlp.exe", at("yt-dlp/yt-dlp", "yt-dlp.exe"), at("yt-dlp/yt-dlp", "SHA2-256SUMS"), "yt-dlp.exe", nil, ""},
+		{"ffmpeg.exe", at("yt-dlp/FFmpeg-Builds", ff), at("yt-dlp/FFmpeg-Builds", "checksums.sha256"), ff, []string{"ffmpeg.exe", "ffprobe.exe"}, ""},
+		{"deno.exe", at("denoland/deno", deno), at("denoland/deno", deno+".sha256sum"), "", []string{"deno.exe"}, ""},
 	}
 }
 
@@ -102,9 +111,12 @@ func checksum(ctx context.Context, t tool) (string, error) {
 }
 
 func install(ctx context.Context, dir string, t tool, progress func(float64)) error {
-	want, err := checksum(ctx, t)
-	if err != nil {
-		return err
+	want := t.sum
+	if want == "" {
+		var err error
+		if want, err = checksum(ctx, t); err != nil {
+			return err
+		}
 	}
 	res, err := fetch(ctx, t.url)
 	if err != nil {
@@ -200,6 +212,7 @@ type Link struct {
 	Text     string  `json:"text,omitempty"`
 	Name     string  `json:"name,omitempty"`
 	Error    string  `json:"error,omitempty"`
+	Early    float64 `json:"early,omitempty"` // seconds a cut begins before the asked time
 	path     string
 	cancel   context.CancelFunc
 }
@@ -236,6 +249,12 @@ func (l *Links) start(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "Paste a full link that starts with https://", nil)
 		return
 	}
+	j := l.add(func(ctx context.Context, j *Link) error { return l.run(ctx, j, u.String(), q.Quality) })
+	reply(w, map[string]string{"id": j.ID})
+}
+
+// add starts a job in the background; status tells how it goes.
+func (l *Links) add(run func(context.Context, *Link) error) *Link {
 	id := make([]byte, 8)
 	rand.Read(id)
 	ctx, cancel := context.WithCancel(l.app.ctx)
@@ -245,12 +264,23 @@ func (l *Links) start(w http.ResponseWriter, r *http.Request) {
 	l.mu.Unlock()
 	go func() {
 		defer cancel()
-		if err := l.run(ctx, j, u.String(), q.Quality); err != nil {
-			log.Print("link: ", err)
+		if err := run(ctx, j); err != nil {
+			log.Print("job: ", err)
 			l.set(j, func() { j.State, j.Error = "error", explain(err) })
 		}
 	}()
-	reply(w, map[string]string{"id": j.ID})
+	return j
+}
+
+func (l *Links) busy() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, j := range l.jobs {
+		if j.State != "done" && j.State != "error" {
+			return true
+		}
+	}
+	return false
 }
 
 func (l *Links) status(w http.ResponseWriter, r *http.Request) {
@@ -289,12 +319,16 @@ func (l *Links) remove(w http.ResponseWriter, r *http.Request) {
 	reply(w, true)
 }
 
-func (l *Links) prepare(ctx context.Context, j *Link) error {
+// prepare gets the tools that are missing: all of them, or only those named.
+func (l *Links) prepare(ctx context.Context, j *Link, only ...string) error {
 	l.tools.Lock()
 	defer l.tools.Unlock()
 	dir := toolsFolder(l.app.data)
 	missing := []tool{}
 	for _, t := range tools() {
+		if len(only) > 0 && !slices.Contains(only, strings.TrimSuffix(t.name, ".exe")) {
+			continue
+		}
 		p := filepath.Join(dir, t.name)
 		info, err := os.Stat(p)
 		// Sites change often: yt-dlp older than a week is replaced. The others stay.
@@ -316,7 +350,7 @@ func (l *Links) prepare(ctx context.Context, j *Link) error {
 				log.Print("update: ", err)
 				continue
 			}
-			return &shown{"Couldn't download " + name + ", which links need. Check your connection and try again.", err}
+			return &shown{"Couldn't download " + name + ". Check your connection and try again.", err}
 		}
 	}
 	return nil
@@ -338,7 +372,7 @@ func explain(err error) string {
 	if diskFull(err) {
 		return "The disk is full."
 	}
-	return "Couldn't download this link."
+	return "That didn't work. The log in %LOCALAPPDATA%\\VideoStudio has the details."
 }
 
 func format(quality string) string {

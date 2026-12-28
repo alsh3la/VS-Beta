@@ -24,6 +24,7 @@ import { settingsButton, userMenu } from './user-menu.js';
 import { prefs, setPref } from './prefs.js';
 import { templateCard, templatesView, openTemplateDialog } from './home-templates.js';
 import { TemplatePreview } from './template-preview.js';
+import { updateSlot } from '../pc/update.js';
 import { folderButtons } from '../pc/projects-folder.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -215,7 +216,7 @@ export class Home {
     const sdkMenu = userMenu(this.account || {});
     const accountBar = sdkMenu ? h('div.home-account', settingsButton(themeMenuItems), sdkMenu) : null;
     const accountRow = sdkMenu ? null : h('div.side-account', accountButton(this.account || {}), h('span.side-user', user?.username || 'Guest'));
-    const storage = h('div.side-storage', h('p.storage-where', ...where), this.usageEl, backend === 'pc' ? folderButtons() : null, signIn);
+    const storage = h('div.side-storage', h('p.storage-where', ...where), this.usageEl, ...(backend === 'pc' ? [folderButtons(), updateSlot()] : []), signIn);
     this.side = h('aside.home-side',
       h('div.side-brand', appIcon(26), h('span.brand-name', 'Video Studio')),
       this.nav,

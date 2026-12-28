@@ -11,6 +11,7 @@ import { uid } from '../lib/ids.js';
 import { US, clock } from '../lib/time.js';
 import { toast } from '../ui/dialog.js';
 import { saveExport, showExport } from './bridge.js';
+import { EXPORT_LOCK } from './update.js';
 
 const CHANNEL = 'video-studio-exports';
 const START_WAIT = 10_000;
@@ -59,7 +60,13 @@ export function watchExports() {
   return () => channel.close();
 }
 
-export async function runExportWindow(root, library, id, { close = () => window.close() } = {}) {
+/** The lock tells other windows an export is running (an update waits for it). */
+export function runExportWindow(root, library, id, opts) {
+  const run = () => exportWindow(root, library, id, opts);
+  return navigator.locks?.request ? navigator.locks.request(EXPORT_LOCK, { mode: 'shared' }, run) : run();
+}
+
+async function exportWindow(root, library, id, { close = () => window.close() } = {}) {
   const channel = new BroadcastChannel(CHANNEL);
   const title = h('h1', 'Exporting');
   const bar = h('span');

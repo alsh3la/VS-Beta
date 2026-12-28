@@ -16,7 +16,7 @@ import '../styles/pc.css';
 const EVERY = 3000;
 const autoOn = () => prefs().pcAutoAdd !== false;
 const baseName = (path) => String(path || '').split(/[\\/]/).filter(Boolean).at(-1) || 'Recordings';
-export const placeName = (item) => (item.source === 'grim' ? 'From iPhone' : baseName(item.folder));
+export const placeName = (item) => (item.source === 'grim' ? 'From iPhone' : item.source === 'nvidia' ? 'NVIDIA clips' : baseName(item.folder));
 
 export class NewFiles extends Emitter {
   constructor(ctx, { api = bridge, every = EVERY } = {}) {
@@ -157,13 +157,14 @@ export function openNewFiles(ctx) {
     if (!state) return;
     const row = (name, detail, control) => h('li', h('span.pc-file-text', h('span.pc-file-name', name), h('span.pref-hint', detail)), control);
     const phone = switchButton('Files from the iPhone', state.grim.on, (on) => attempt(() => api.setGrim(on)));
-    places.replaceChildren(
+    places.replaceChildren(...[
       row('From iPhone', state.grim.folder ? `Files you send from Grim on the iPhone (${state.grim.folder})` : 'Install Grim on this PC to send files from the iPhone.', phone),
+      state.nvidia?.folder ? row('NVIDIA clips', `Replays and recordings you save with the overlay (${state.nvidia.folder})`, switchButton('NVIDIA clips', state.nvidia.on, (on) => attempt(() => api.setNvidia(on)))) : null,
       ...state.watch.map((path) => row(baseName(path), path, h('button.btn.small', { type: 'button', 'aria-label': `Stop watching ${baseName(path)}`, onclick: () => attempt(async () => {
         await api.removeWatch(path);
         await paintPlaces();
       }) }, 'Stop'))),
-    );
+    ].filter(Boolean));
   };
 
   const watch = h('button.btn.small', { type: 'button' }, icon('folderPlus', 14), 'Watch a folder...');
@@ -181,7 +182,7 @@ export function openNewFiles(ctx) {
 
   const body = h('div.prefs.pc-new',
     list,
-    h('section.pref-section', h('h3', 'Where they come from'), places, h('div.pc-watch', watch, h('span.pref-hint', 'For example, the folder OBS or ShadowPlay records to. Games in their own folders are found too.'))),
+    h('section.pref-section', h('h3', 'Where they come from'), places, h('div.pc-watch', watch, h('span.pref-hint', 'For example, the folder OBS records to. Games in their own folders are found too.'))),
     h('section.pref-section', h('div.pref-row', h('span.pref-label', 'Add new files by themselves', h('span.pref-hint', 'Files that arrive while a project is open go straight into its media.')), h('span.pref-ctl', auto))),
   );
   const off = files.on('change', paint);

@@ -7,6 +7,7 @@
  * Work happens in ~1 s chunks (mixChunks) so long projects never need one
  * giant buffer; renderAudio collects the chunks when a full buffer is wanted.
  */
+import { mainAudioTrack } from '../media/main-audio.js';
 import { Input, BlobSource, ALL_FORMATS, AudioBufferSink } from 'mediabunny';
 import { US } from '../lib/time.js';
 import { abortable } from '../lib/abort.js';
@@ -87,7 +88,7 @@ export function mediabunnyOpener(library, { signal } = {}) {
     const blob = await abortable(() => library.mediaBlob(asset), signal);
     const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
     try {
-      const track = await abortable(() => input.getPrimaryAudioTrack(), signal);
+      const track = await abortable(() => mainAudioTrack(input), signal);
       if (!track || !(await abortable(() => track.canDecode(), signal))) {
         input.dispose();
         return null;

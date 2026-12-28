@@ -120,6 +120,7 @@ export function createTopbar(ctx) {
       { label: 'Timelines', icon: 'timelines', submenu: () => ctx.timelines?.menuItems() || [] },
       'separator',
       cmd('export', { icon: 'export', label: 'Export...' }),
+      pc ? cmd('quickCut', { icon: 'scissors', label: 'Save clip instantly...' }) : null,
       pc ? null : cmd('shareReview', { icon: 'shareReview', label: 'Share for review...' }),
       pc ? null : cmd('reviewComments', { icon: 'comment', label: 'Review comments', checked: Boolean(ctx.review?.open) }),
       ctx.exportStill ? { label: 'Export frame as image', icon: 'image', onSelect: () => ctx.exportStill() } : null,

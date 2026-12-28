@@ -24,6 +24,12 @@ func pickFolder(context.Context, string, string) (string, error) {
 	raw, err := os.ReadFile(filepath.Join(os.Getenv("VS_HOME"), "pick"))
 	return strings.TrimSpace(string(raw)), err
 }
+func nvidiaFolder() string {
+	if p := filepath.Join(os.Getenv("VS_HOME"), "NVIDIA"); exists(p) {
+		return p
+	}
+	return ""
+}
 func show(string) error { return nil }
 func created(info fs.FileInfo) time.Time {
 	s := info.Sys().(*syscall.Stat_t)

@@ -45,10 +45,12 @@ jobs:
           (cd editor && npm ci && npm run build)
           rm -rf app/dist && cp -r editor/dist app/dist
           cd app && go vet . && go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=${VERSION:-dev}" -o VideoStudio.exe .
+          # The same program as version 0.0.1, to try an update with.
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.0.1 -X main.latestRelease=http://127.0.0.1:55180/latest" -o Old.exe .
       - name: Run it on Windows with Edge
         run: |
           pip install --quiet playwright
-          python tests/windows.py app/VideoStudio.exe
+          python tests/windows.py app/VideoStudio.exe app/Old.exe
       - uses: actions/upload-artifact@v5
         if: always()
         with:

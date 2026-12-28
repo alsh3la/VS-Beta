@@ -11,6 +11,7 @@
  */
 import { Input, BlobSource, ALL_FORMATS, CanvasSink, AudioSampleSink } from 'mediabunny';
 import { loadDsp, peaks } from '../media/dsp.js';
+import { mainAudioTrack } from '../media/main-audio.js';
 
 const cancelled = new Set();
 const inputs = new Map(); // blob -> Input (reused while the same file is busy)
@@ -60,7 +61,7 @@ async function wavePeaks(id, { blob, rate }) {
   await loadDsp();
   const entry = inputFor(blob);
   try {
-    const track = await entry.input.getPrimaryAudioTrack();
+    const track = await mainAudioTrack(entry.input);
     if (!track || !(await track.canDecode())) return { rate, data: new Float32Array(0), duration: 0 };
     // AudioSampleSink, not AudioBufferSink: AudioBuffer does not exist in workers.
     const sink = new AudioSampleSink(track);

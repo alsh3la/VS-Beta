@@ -133,6 +133,30 @@ func beingWritten(p string) bool {
 	return false
 }
 
+// nvidiaFolder is where the NVIDIA overlay saves clips: its own setting, or the Videos folder it starts with.
+func nvidiaFolder() string {
+	const path = `Software\NVIDIA Corporation\Global\ShadowPlay\NVSPCAPS`
+	sub, _ := syscall.UTF16PtrFromString(path)
+	var key syscall.Handle
+	if syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, sub, 0, syscall.KEY_READ, &key) != nil {
+		return "" // the overlay was never set up here
+	}
+	defer syscall.RegCloseKey(key)
+	name, _ := syscall.UTF16PtrFromString("DefaultPathW")
+	var kind uint32
+	buf := make([]uint16, 1024)
+	size := uint32(len(buf) * 2)
+	if syscall.RegQueryValueEx(key, name, nil, &kind, (*byte)(unsafe.Pointer(&buf[0])), &size) == nil {
+		if p := strings.TrimSpace(syscall.UTF16ToString(buf[:size/2])); filepath.IsAbs(p) && exists(p) {
+			return p
+		}
+	}
+	if p := knownFolder("Videos"); exists(p) {
+		return p
+	}
+	return ""
+}
+
 func samePath(a, b string) bool { return strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) }
 
 func inside(p, dir string) bool {

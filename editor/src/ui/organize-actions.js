@@ -10,6 +10,7 @@ import { uid } from '../lib/ids.js';
 import { announce, h } from '../lib/dom.js';
 import { CLIP_LABELS, MARKER_COLORS } from '../model/project.js';
 import * as T from '../model/timeline.js';
+import { withSounds } from '../model/linked-sounds.js';
 import { openDialog, confirmDialog, promptDialog, toast } from './dialog.js';
 import { prefs, setPref } from './prefs.js';
 import { createCompound, breakApart, skipsBaseClips } from '../model/compound.js';
@@ -442,7 +443,7 @@ export function createOrganizeActions(ctx) {
       }
       let made = null;
       const ok = store.update('Create compound clip', (p) => {
-        made = createCompound(p, T.expandGroups(p, ids), store.opts);
+        made = createCompound(p, withSounds(p, T.expandGroups(p, ids)), store.opts);
         return Boolean(made);
       });
       if (!ok) made = null;

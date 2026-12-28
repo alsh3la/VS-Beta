@@ -18,6 +18,7 @@ import { parseReviewHash } from './review/protocol.js';
 import { confirmLeave, finishUploads } from './ui/leave.js';
 import { installLaunchOpen, isBundleName } from './ui/launch.js';
 import { detectPC, pcBackend, bringBrowserProjects } from './pc/bridge.js';
+import { watchUpdates } from './pc/update.js';
 import { exportHash, runExportWindow, watchExports } from './pc/background-export.js';
 
 const root = document.getElementById('app');
@@ -329,6 +330,7 @@ async function startPC() {
   library = new Library(backend);
   account = { user: null, env: 'web', picture: null, onSignIn: null, onSessionChange: sessionChanged };
   watchExports();
+  watchUpdates();
   route();
   // The AI tools' script comes from the internet: the editor doesn't wait for it.
   for (let i = 0; i < 100 && typeof puter === 'undefined' && !window.__noPuter; i++) await new Promise((r) => setTimeout(r, 100));

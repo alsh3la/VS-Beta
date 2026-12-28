@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -36,7 +37,7 @@ type Item struct {
 	Size   int64  `json:"size"`
 	Made   int64  `json:"made"`
 	Found  int64  `json:"found"`
-	Source string `json:"source"` // "grim" or "folder"
+	Source string `json:"source"` // "grim", "nvidia" or "folder"
 	Folder string `json:"folder"`
 	path   string
 }
@@ -73,6 +74,10 @@ func grimFolder() string {
 	return ""
 }
 
+// Names the NVIDIA overlay gives: "Valorant 2026.12.28 - 07.10.22.03.DVR.mp4" for a saved replay, the same
+// without DVR for a recording. Screenshots end in .png.
+var nvidiaName = regexp.MustCompile(`(?i) \d{4}\.\d{2}\.\d{2} - \d{2}\.\d{2}\.\d{2}\.\d+(\.DVR)?\.mp4$`)
+
 func (b *Inbox) scan(now time.Time) {
 	a := b.app
 	a.mu.Lock()
@@ -91,6 +96,9 @@ func (b *Inbox) scan(now time.Time) {
 	places := []place{}
 	if grim := grimFolder(); grim != "" && !config.SkipGrim {
 		places = append(places, place{grim, "grim", config.GrimFrom})
+	}
+	if folder := nvidiaFolder(); folder != "" && !config.SkipNvidia {
+		places = append(places, place{folder, "nvidia", config.NvidiaFrom})
 	}
 	for _, w := range config.Watch {
 		places = append(places, place{w.Path, "folder", w.From})
@@ -121,6 +129,9 @@ func (b *Inbox) scan(now time.Time) {
 				return nil
 			}
 			if strings.HasPrefix(d.Name(), ".") || !mediaExt[strings.ToLower(filepath.Ext(p))] || taken[p] {
+				return nil
+			}
+			if at.source == "nvidia" && !nvidiaName.MatchString(d.Name()) {
 				return nil
 			}
 			info, err := d.Info()

@@ -21,6 +21,7 @@ import { pictureSizeFor } from '../../model/picture-size.js';
 import { drawRuler } from './ruler.js';
 import { showMenu } from '../menu.js';
 import { prefs, setPref } from '../prefs.js';
+import { pc } from '../../pc/bridge.js';
 import { isBodyEffect } from '../../model/body-effects.js';
 import { saveClipPreset, presetMenu } from '../clip-presets.js';
 import { toast } from '../dialog.js';
@@ -1672,6 +1673,8 @@ export function createTimeline(ctx) {
       multi && sel.filter((x) => x.type === 'video').length >= 2 ? { label: 'Create multi-camera clip...', icon: 'multicam', onSelect: () => actions.createMulticam() } : null,
       c.multicam ? { label: 'Flatten multi-camera clip', icon: 'rows', onSelect: () => actions.flattenMulticam(id) } : null,
       multi && !oneGroup ? { label: 'Group', icon: 'group', shortcut: k('group'), onSelect: () => actions.group() } : null,
+      sel.some((x) => x.sounds || x.follows) ? { label: 'Unlink sound tracks', icon: 'unlink', onSelect: () => actions.unlinkSounds() } : null,
+      pc && sel.some((x) => x.type === 'video') ? { label: 'Save clip instantly...', icon: 'scissors', shortcut: k('quickCut'), onSelect: () => ctx.commands.run('quickCut') } : null,
       grouped ? { label: 'Ungroup', icon: 'ungroup', shortcut: k('ungroup'), onSelect: () => actions.ungroup() } : null,
       { label: allOff ? 'Enable clip' : 'Disable clip', icon: allOff ? 'power' : 'powerOff', shortcut: k('toggleDisabled'), onSelect: () => actions.toggleDisabled() },
       { label: 'Label', icon: 'tag', submenu: () => [

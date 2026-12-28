@@ -58,6 +58,7 @@ import { normalizeClipEffects, canHaveEffects } from './clip-effects.js';
 import { fitMulticam, normalizeMulticam, MAX_ANGLES } from './multicam.js';
 import { normalizeAvatar, DEFAULT_AVATAR } from './avatar.js';
 import { normalizeStylize } from './stylize.js';
+import { normalizeSounds } from './linked-sounds.js';
 
 export const FORMAT = 'video-studio-project';
 export const VERSION = 1;
@@ -501,6 +502,9 @@ export function normalizeClip(c) {
     const fx = normalizeClipEffects(c.effects);
     if (fx) out.effects = fx;
   }
+  const sounds = c.type === 'video' ? normalizeSounds(c.sounds) : null;
+  if (sounds) out.sounds = sounds;
+  if (c.type === 'audio' && typeof c.follows === 'string' && /^[\w-]{1,64}$/.test(c.follows)) out.follows = c.follows;
   if (c.disabled) out.disabled = true;
   if (typeof c.group === 'string' && /^[\w-]{1,40}$/.test(c.group)) out.group = c.group;
   if (CLIP_LABELS.includes(c.label)) out.label = c.label;
@@ -529,6 +533,8 @@ export function normalizeAsset(a) {
     added: int(a.added, Date.now()),
     origin: str(a.origin),
     ...(a.reversedOf ? { reversedOf: str(a.reversedOf) } : {}),
+    // Audio assets with this video's further sound tracks (see model/linked-sounds.js).
+    ...(Array.isArray(a.sounds) && a.sounds.length ? { sounds: a.sounds.filter((id) => typeof id === 'string').slice(0, 8) } : {}),
     // Media bin folder (see model/bins.js); checked against project.bins in normalizeProject.
     ...(typeof a.folder === 'string' && a.folder ? { folder: a.folder.slice(0, 64) } : {}),
   };

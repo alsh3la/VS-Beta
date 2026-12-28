@@ -3,6 +3,7 @@
  * and whether it has sound. Uses Mediabunny's demuxers (no full decode) and
  * falls back to a media element for formats it cannot parse.
  */
+import { mainAudioTrack } from './main-audio.js';
 import { Input, BlobSource, ALL_FORMATS } from 'mediabunny';
 import { US } from '../lib/time.js';
 import { guessKind, mediaMime } from './media-types.js';
@@ -161,7 +162,7 @@ export async function probe(file) {
   }
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   try {
-    const [video, audio] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack()]);
+    const [video, audio] = await Promise.all([input.getPrimaryVideoTrack(), mainAudioTrack(input)]);
     if (!video && !audio) throw new Error('no tracks');
     const duration = await input.computeDuration();
     let fps = 30;

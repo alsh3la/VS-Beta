@@ -11,6 +11,7 @@ import { setKey, removeKey, keyIndexAt, valueAt, baseValue, setBaseValue } from 
 import { isMultiColorSticker } from '../engine/stickers.js';
 import { findTextLook } from '../model/text-presets.js';
 import * as T from '../model/timeline.js';
+import { soundsFor, unlinkSounds } from '../model/linked-sounds.js';
 import { mirrorCurve } from '../model/speed-curve.js';
 import { preserveMotionClock, resetContentTiming } from '../model/inherited-motion.js';
 import { toast, openDialog } from './dialog.js';
@@ -63,11 +64,28 @@ export function createActions(ctx) {
     return ok ? clip : null;
   }
 
+  /** A video's further sound tracks (a microphone recorded apart) as audio assets that play along with it. */
+  async function soundsOf(file, asset, signal) {
+    if (!ctx.library.importSounds) return [];
+    try {
+      const { assets, skipped } = await ctx.library.importSounds(file, asset, { signal });
+      if (assets.length) asset.sounds = assets.map((a) => a.id);
+      if (skipped) toast(`${asset.name}: ${skipped === 1 ? 'one more sound track is' : `${skipped} more sound tracks are`} in a format that can't be used here.`, { kind: 'info' });
+      return assets;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      console.error(err);
+      toast(`${asset.name}: its other sound tracks couldn't be read. The first one is there.`, { kind: 'error' });
+      return [];
+    }
+  }
+
   /** The import itself (see actions.importFiles). */
   async function importFilesNow(files, { addToTimeline = false, folder = null, origin, signal, pictureSize } = {}) {
     checkImportSignal(signal);
     const list = [...files];
     const assets = [];
+    const extras = [];
     for (const file of list) {
       checkImportSignal(signal);
       try {
@@ -76,6 +94,7 @@ export function createActions(ctx) {
         // Into the media bin folder being viewed (see model/bins.js).
         if (folder && store.project.bins?.some((b) => b.id === folder)) asset.folder = folder;
         assets.push(asset);
+        if (asset.kind === 'video') extras.push(...await soundsOf(file, asset, signal));
       } catch (err) {
         checkImportSignal(signal);
         console.error(err);
@@ -85,7 +104,7 @@ export function createActions(ctx) {
     checkImportSignal(signal);
     if (!assets.length) return [];
     store.update(assets.length === 1 ? `Import ${assets[0].name}` : `Import ${assets.length} files`, (p) => {
-      for (const a of assets) p.assets[a.id] = a;
+      for (const a of [...assets, ...extras]) p.assets[a.id] = a;
     }, { structural: false });
     // Several files go one after another from the playhead, as one undo step.
     checkImportSignal(signal);
@@ -132,7 +151,7 @@ export function createActions(ctx) {
       const isVisual = asset.kind === 'video' || asset.kind === 'image';
       const type = asset.kind === 'image' ? 'image' : asset.kind === 'audio' ? 'audio' : 'video';
       const duration = asset.kind === 'image' ? defaultLength.image() : Math.max(T.MIN_CLIP, asset.duration);
-      const clip = makeClip(type, { assetId: asset.id, name: asset.name, duration, start: opts.start ?? at() });
+      const clip = makeClip(type, { assetId: asset.id, name: asset.name, duration, start: opts.start ?? at(), ...(type === 'video' ? soundsFor(asset, p.assets) : {}) });
       const main = T.mainTrack(p);
       const toMain = isVisual && opts.trackId === undefined && (opts.main ?? true) && main && !main.locked;
       // An empty project adopts the first visual asset's shape and frame rate.
@@ -547,6 +566,12 @@ export function createActions(ctx) {
         return Boolean(still);
       });
       if (still) store.select(still.id);
+    },
+
+    /** Let a video's extra sound tracks move on their own. */
+    unlinkSounds() {
+      store.update('Unlink sound tracks', (p) => unlinkSounds(p, store.selectedIds) > 0);
+      announce('Sound tracks unlinked');
     },
 
     detachAudio() {
