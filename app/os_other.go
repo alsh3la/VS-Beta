@@ -41,6 +41,6 @@ func samePath(a, b string) bool             { return filepath.Clean(a) == filepa
 func inside(p, dir string) bool {
 	return strings.HasPrefix(filepath.Clean(p)+"/", filepath.Clean(dir)+"/")
 }
-func diskFull(err error) bool { return errors.Is(err, syscall.ENOSPC) }
+func diskFull(err error) bool     { return errors.Is(err, syscall.ENOSPC) }
 func dressWindows(string, string) {}
 func refreshIcon(string, string)  {}

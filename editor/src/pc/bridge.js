@@ -173,6 +173,18 @@ export async function cutClip(what, opts) {
   return job;
 }
 
+/** Give a finished video a look, or make one of each ('all'): { name, size, text }. name is a file or a folder of the exports. */
+export async function finishVideo(blob, { name, look, codec, mbps, seconds }, opts = {}) {
+  try {
+    const q = new URLSearchParams({ name, look, codec, mbps, seconds });
+    const { job, clear } = await follow(await answer(`finish?${q}`, { method: 'PUT', body: blob, signal: opts.signal }), opts);
+    clear();
+    return job;
+  } catch (err) {
+    throw err?.name === 'AbortError' ? err : Object.assign(err, { shown: true });
+  }
+}
+
 /**
  * Download the video behind a link and return it as a File. onProgress gets
  * { state: 'tools' | 'reading' | 'downloading', progress, text }.

@@ -214,3 +214,16 @@
 .highlights-bar .icon-btn {
   color: #fff;
 }
+
+.export-look {
+  display: grid;
+  gap: 6px;
+}
+
+.export-look[hidden] {
+  display: none;
+}
+
+.export-look .btn {
+  justify-self: end;
+}

@@ -112,6 +112,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/update", a.update.start)
 	m.HandleFunc("POST /api/update/restart", a.update.restart)
 	m.HandleFunc("POST /api/cut", a.links.cut)
+	m.HandleFunc("PUT /api/finish", a.links.finish)
 	m.HandleFunc("GET /api/inbox", a.inbox.list)
 	m.HandleFunc("GET /api/inbox/{id}", a.inbox.read)
 	m.HandleFunc("POST /api/inbox/done", a.inbox.done)

@@ -180,6 +180,14 @@ def editor_part():
                                  capture_output=True, text=True, check=True).stdout.split()
         assert streams == ["h264", "aac"], streams
         ok("saves a clip instantly, its sound tracks mixed")
+        req = urllib.request.Request(f"{URL}/api/finish?name=Ace.mp4&codec=avc&mbps=4&seconds=12&look=all", headers={"X-Video-Studio": "1"}, method="PUT", data=cut.read_bytes())
+        with urllib.request.urlopen(req, timeout=60) as res:
+            job = json.loads(res.read())["id"]
+        done = until("the looks", lambda: (j := api(f"links/{job}"))["state"] in ("done", "error") and j, 300)
+        made = sorted(p.name for p in (folder / done.get("name", "-")).rglob("*.mp4"))
+        print(done, made)
+        assert len(made) >= 8, (done, (DATA / "log.txt").read_text(errors="replace")[-1500:])
+        ok("compares the looks")
         page.wait_for_timeout(2500)
         c.close()
         assert not errors, errors

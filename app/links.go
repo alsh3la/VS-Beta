@@ -213,6 +213,7 @@ type Link struct {
 	Name     string  `json:"name,omitempty"`
 	Error    string  `json:"error,omitempty"`
 	Early    float64 `json:"early,omitempty"` // seconds a cut begins before the asked time
+	Size     int64   `json:"size,omitempty"`
 	path     string
 	cancel   context.CancelFunc
 }
