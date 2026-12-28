@@ -13,6 +13,7 @@ import { findKills, groupKills, nameFrom, DEFAULT_NAME, FRAME_H } from '../media
 import { frameDialogSignal, openFrameDialog } from './frame-dialog.js';
 import { removeRanges } from './panels/transcript.js';
 import { toast } from './dialog.js';
+import { playHighlights } from './play-highlights.js';
 import { prefs, setPref } from './prefs.js';
 import '../styles/pc.css';
 
@@ -27,7 +28,14 @@ function videoClip(store) {
   return (T.mainTrack(store.project)?.clips || []).filter(ok).sort((a, b) => b.duration - a.duration)[0] || null;
 }
 
-export function openKillsDialog(ctx, { find = findKills } = {}) {
+/** What was found lately, so a recording is read only once: { key: seconds[] }. */
+const KEPT = 20;
+const foundKey = (asset, from, to, name) => [asset.id, asset.size || 0, from, to, name.x, name.y, name.w, name.data.slice(0, 60)].join('|');
+const recall = (key) => prefs().killsFound?.find((f) => f.key === key)?.kills || null;
+const recordFound = (key, kills) => setPref('killsFound', [{ key, kills }, ...(prefs().killsFound || []).filter((f) => f.key !== key)].slice(0, KEPT));
+
+/** play: starts playing them as soon as they are found. */
+export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
   const { store } = ctx;
   const lifetime = frameDialogSignal(ctx);
   if (lifetime.aborted) return null;
@@ -54,21 +62,20 @@ export function openKillsDialog(ctx, { find = findKills } = {}) {
   const bar = h('span');
   const track = h('div.progress', { role: 'progressbar', 'aria-label': 'Looking for kills', 'aria-valuemin': '0', 'aria-valuemax': '100' }, bar);
   const list = h('ul.kill-list', { 'aria-label': 'Kills' });
-  const mark = h('button.btn.primary', { type: 'button', disabled: true }, icon('flag', 16), 'Add markers');
+  const watch = h('button.btn.primary', { type: 'button', disabled: true }, icon('play', 16), 'Play only these');
+  const mark = h('button.btn', { type: 'button', disabled: true }, icon('flag', 16), 'Add markers');
   const keep = h('button.btn', { type: 'button', disabled: true }, icon('scissors', 16), 'Keep only these');
   const rename = h('button.btn.small', { type: 'button' }, 'My name looks different...');
-  const close = h('button.btn', { type: 'button' }, 'Close');
   const ac = new AbortController();
   const d = openFrameDialog({
     title: 'Find my kills',
     body: h('div.prefs', h('p.dialog-text', `Looks for your name in the kill feed of ${asset.name}.`),
       row('Kills this close count as one play', 'gap', number('gap', 0, 60)), row('Keep before', 'before', number('before', 0, 60)), row('Keep after', 'after', number('after', 1, 60)),
       status, track, list, h('div.pc-watch', rename)),
-    actions: [close, h('span.spacer'), keep, mark],
+    actions: [keep, mark, watch],
     className: 'prefs-dialog',
     onClose: () => ac.abort(),
   }, lifetime);
-  close.addEventListener('click', () => d.close());
   rename.addEventListener('click', () => {
     d.close();
     openNameDialog(ctx, clip);
@@ -95,7 +102,7 @@ export function openKillsDialog(ctx, { find = findKills } = {}) {
   }
   function paint() {
     const n = chosen().length;
-    mark.disabled = keep.disabled = !n;
+    watch.disabled = mark.disabled = keep.disabled = !n;
     status.textContent = plays.length ? `${label(kills.length)} in ${plays.length} play${plays.length === 1 ? '' : 's'}. Untick what you don't want.`
       : 'No kills found. If your name or HUD changed, press "My name looks different".';
     list.replaceChildren(...plays.map((p) => {
@@ -103,7 +110,7 @@ export function openKillsDialog(ctx, { find = findKills } = {}) {
       box.addEventListener('change', () => {
         if (box.checked) off.delete(p.start);
         else off.add(p.start);
-        mark.disabled = keep.disabled = !chosen().length;
+        watch.disabled = mark.disabled = keep.disabled = !chosen().length;
       });
       return h('li', box, h('button.btn.small', { type: 'button', onclick: () => store.seek(Math.max(clip.start, at(p.start) - 2 * US)) }, clock(at(p.start))), h('span', label(p.kills)));
     }));
@@ -111,8 +118,11 @@ export function openKillsDialog(ctx, { find = findKills } = {}) {
 
   (async () => {
     try {
-      const blob = await abortable(() => ctx.library.mediaBlob(asset), ac.signal);
-      kills = await find(blob, from / US, to / US, prefs().killName || DEFAULT_NAME, {
+      const name = prefs().killName || DEFAULT_NAME;
+      const key = foundKey(asset, from, to, name);
+      kills = recall(key);
+      const blob = kills ? null : await abortable(() => ctx.library.mediaBlob(asset), ac.signal);
+      kills ||= await find(blob, from / US, to / US, name, {
         signal: ac.signal,
         onProgress: (f) => {
           const pct = Math.round(Math.min(1, f) * 100);
@@ -121,8 +131,10 @@ export function openKillsDialog(ctx, { find = findKills } = {}) {
           status.textContent = `Looking... ${pct}%`;
         },
       });
+      recordFound(key, kills);
       track.remove();
       choose();
+      if (play && plays.length) watch.click();
     } catch (err) {
       if (ac.signal.aborted) return;
       console.error(err);
@@ -132,9 +144,21 @@ export function openKillsDialog(ctx, { find = findKills } = {}) {
   })();
 
   const changed = () => {
-    mark.disabled = keep.disabled = true;
+    watch.disabled = mark.disabled = keep.disabled = true;
     status.textContent = 'The clip changed. Open this window again to look at it as it is now.';
   };
+  /** The kept part around each chosen play, on the timeline. */
+  const around = () => chosen().map((p) => ({
+    start: Math.max(clip.start, at(p.start) - opts.before * US),
+    end: Math.min(T.clipEnd(clip), at(p.end) + opts.after * US),
+    kills: p.kills,
+  }));
+  watch.addEventListener('click', () => {
+    if (!current()) return void changed();
+    const spans = around();
+    d.close();
+    playHighlights(ctx, spans);
+  });
   mark.addEventListener('click', () => {
     if (!current()) return void changed();
     const list2 = chosen();
@@ -151,7 +175,7 @@ export function openKillsDialog(ctx, { find = findKills } = {}) {
     const list2 = chosen();
     // Every kill of a play counts, so the time between them stays however far apart they are.
     const end = T.clipEnd(clip);
-    const spans = list2.map((p) => [at(p.start) - opts.before * US, at(p.end) + opts.after * US]);
+    const spans = around().map((s) => [s.start, s.end]);
     const cuts = keepSpans(spans, clip.start, end);
     if (cuts.length && removeRanges(store, cuts, 'Keep kills') === false) {
       status.textContent = 'Nothing was cut. Unlock the track and try again.';
