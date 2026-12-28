@@ -166,6 +166,8 @@ func main() {
 				time.Sleep(time.Second)
 			}
 		}()
+		go refreshIcon(data, exe)
+		go dressWindows(filepath.Join(data, "Profile"), exe)
 	}
 	go http.Serve(listener, handler(app))
 	if mode == "--takeover" {
