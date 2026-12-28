@@ -160,6 +160,7 @@ export function createTopbar(ctx) {
       cmd('gameLook', { icon: 'palette', label: 'Game look (all videos)', checked: hasGameLook(store.project) }),
       cmd('findKills', { icon: 'crosshair', label: 'Find my kills (Call of Duty)...' }),
       cmd('playHighlights', { icon: 'play', label: 'Play highlights only' }),
+      cmd('montage', { icon: 'music', label: 'Montage to a song...' }),
       cmd('findLoud', { icon: 'waves', label: 'Find loud moments...' }),
       cmd('syncBySound', { icon: 'waveform' }),
       cmd('removeBackground', { icon: 'cutout', label: 'Remove background' }),

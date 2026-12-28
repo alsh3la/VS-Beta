@@ -88,6 +88,7 @@ export function createCommands(ctx) {
     { id: 'removeSilences', label: 'Remove silences', group: 'Editing', keys: [], run: () => actions.removeSilences() },
     { id: 'gameLook', label: 'Game look', group: 'Editing', keys: [], run: () => import('./game-look.js').then((m) => m.toggleGameLook(ctx)), checked: () => hasGameLook(store.project) },
     { id: 'findKills', label: 'Find my kills', group: 'Editing', keys: [], run: () => import('./kills-dialog.js').then((m) => m.openKillsDialog(ctx)) },
+    { id: 'montage', label: 'Montage to a song', group: 'Editing', keys: [], run: () => import('./montage-dialog.js').then((m) => m.openMontage(ctx)) },
     { id: 'findLoud', label: 'Find loud moments', group: 'Editing', keys: [], run: () => import('./loud-dialog.js').then((m) => m.openLoudDialog(ctx)) },
     ...(pc ? [] : [{ id: 'dub', label: 'Dub into another language', group: 'Editing', keys: [], run: () => import('./dub-dialog.js').then((m) => m.openDubDialog(ctx)) }]),
     ...(pc ? [] : [{ id: 'assistant', label: 'AI assistant', group: 'Editing', keys: ['Mod+K'], run: () => ctx.assistant?.toggle() }]),

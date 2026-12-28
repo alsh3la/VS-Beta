@@ -43,7 +43,7 @@ export function recall(asset, from, to) {
   return f ? { kills: f.kills.filter((k) => within(k, from, to)), off: f.off || [] } : null;
 }
 
-function remember(asset, from, to, kills, off) {
+export function remember(asset, from, to, kills, off) {
   const all = prefs().killsFound || [];
   const mine = (x) => x.asset === assetKey(asset) && x.name === nameKey();
   // A part of something known already: only what was taken out can have changed.
@@ -59,6 +59,18 @@ const partOf = (clip, p, opts) => ({
   start: Math.max(clip.start, onTimeline(clip, p.start) - opts.before * US),
   end: Math.min(T.clipEnd(clip), onTimeline(clip, p.end) + opts.after * US),
   kills: p.kills,
+});
+
+/** What a vertical version needs to know about the kill feed (model/tiktok.js). */
+export const hudFor = () => ({
+  name: prefs().killName || DEFAULT_NAME,
+  kills: (asset, clip) => {
+    if (!recall(asset, clip.in, clip.in + sourceSpan(clip))) return null;
+    // A kill just before the clip is still in the feed when it begins.
+    const from = Math.max(0, clip.in - 6 * US);
+    const known = recall(asset, from, clip.in + sourceSpan(clip)) || recall(asset, clip.in, clip.in + sourceSpan(clip));
+    return known.kills;
+  },
 });
 
 /** The highlights of every clip on the main track whose recording was read before. */

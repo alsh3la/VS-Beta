@@ -6,9 +6,9 @@
 export const LOOKS = [
   { id: 'none', label: 'As it is', hint: '' },
   { id: 'crisp', label: 'Crisp', hint: 'A little sharper where it helps. The best in tests on a Call of Duty recording.' },
+  { id: 'ai', label: 'AI sharp (graphics card)', hint: 'A small neural network draws edges again. Slower.' },
   { id: 'clean', label: 'Clean and crisp', hint: 'Softens blocks and noise first, then sharpens.' },
   { id: 'smooth', label: 'Smooth', hint: 'Takes more blocks and noise away. Softer.' },
-  { id: 'ai', label: 'AI sharp (graphics card)', hint: 'A small neural network draws edges again. Slower.' },
 ];
 export const COMPARE_SECONDS = 10;
 
