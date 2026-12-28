@@ -13,7 +13,7 @@ import { findKills, groupKills, nameFrom, DEFAULT_NAME, FRAME_H } from '../media
 import { frameDialogSignal, openFrameDialog } from './frame-dialog.js';
 import { removeRanges } from './panels/transcript.js';
 import { toast } from './dialog.js';
-import { playHighlights } from './play-highlights.js';
+import { joinSpans, playHighlights } from './play-highlights.js';
 import { prefs, setPref } from './prefs.js';
 import '../styles/pc.css';
 
@@ -28,11 +28,55 @@ function videoClip(store) {
   return (T.mainTrack(store.project)?.clips || []).filter(ok).sort((a, b) => b.duration - a.duration)[0] || null;
 }
 
-/** What was found lately, so a recording is read only once: { key: seconds[] }. */
+/**
+ * What was found lately, so a recording is read only once, also after it was split:
+ * [{ asset, name, from, to (µs in the recording), kills (seconds), off (plays taken out) }].
+ */
 const KEPT = 20;
-const foundKey = (asset, from, to, name) => [asset.id, asset.size || 0, from, to, name.x, name.y, name.w, name.data.slice(0, 60)].join('|');
-const recall = (key) => prefs().killsFound?.find((f) => f.key === key)?.kills || null;
-const recordFound = (key, kills) => setPref('killsFound', [{ key, kills }, ...(prefs().killsFound || []).filter((f) => f.key !== key)].slice(0, KEPT));
+const assetKey = (asset) => `${asset.id}|${asset.size || 0}`;
+const nameKey = (name = prefs().killName || DEFAULT_NAME) => [name.x, name.y, name.w, name.data.slice(0, 60)].join('|');
+const within = (sec, a, b) => sec * US >= a && sec * US < b;
+
+/** The kills in from..to of a recording when that part was read before, else null. */
+export function recall(asset, from, to) {
+  const f = (prefs().killsFound || []).find((x) => x.asset === assetKey(asset) && x.name === nameKey() && x.from <= from && x.to >= to);
+  return f ? { kills: f.kills.filter((k) => within(k, from, to)), off: f.off || [] } : null;
+}
+
+function remember(asset, from, to, kills, off) {
+  const all = prefs().killsFound || [];
+  const mine = (x) => x.asset === assetKey(asset) && x.name === nameKey();
+  // A part of something known already: only what was taken out can have changed.
+  const whole = all.find((x) => mine(x) && x.from <= from && x.to >= to);
+  const next = whole ? { ...whole, off: [...(whole.off || []).filter((k) => !within(k, from, to)), ...off] } : { asset: assetKey(asset), name: nameKey(), from, to, kills, off };
+  setPref('killsFound', [next, ...all.filter((x) => x !== whole && !(mine(x) && x.from >= from && x.to <= to))].slice(0, KEPT));
+}
+
+const KILL_OPTS = { before: 6, after: 3, gap: 8 };
+const onTimeline = (clip, sec) => Math.round(clip.start + localAtSource(clip, sec * US - clip.in));
+/** The part to show around a play, inside its clip. */
+const partOf = (clip, p, opts) => ({
+  start: Math.max(clip.start, onTimeline(clip, p.start) - opts.before * US),
+  end: Math.min(T.clipEnd(clip), onTimeline(clip, p.end) + opts.after * US),
+  kills: p.kills,
+});
+
+/** The highlights of every clip on the main track whose recording was read before. */
+export function knownHighlights(store) {
+  const opts = { ...KILL_OPTS, ...(prefs().killOpts || {}) };
+  return (T.mainTrack(store.project)?.clips || []).flatMap((clip) => {
+    const asset = clip.type === 'video' && !clip.freeze && store.project.assets[clip.assetId];
+    const known = asset && recall(asset, clip.in, clip.in + sourceSpan(clip));
+    return known ? groupKills(known.kills, opts.gap).filter((p) => !known.off.includes(p.start)).map((p) => partOf(clip, p, opts)) : [];
+  });
+}
+
+/** Plays the highlights known already; the dialog finds them first when there are none. */
+export function playOrFind(ctx) {
+  const spans = knownHighlights(ctx.store);
+  if (spans.length) playHighlights(ctx, spans);
+  else openKillsDialog(ctx, { play: true });
+}
 
 /** play: starts playing them as soon as they are found. */
 export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
@@ -45,7 +89,7 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
     return null;
   }
   const asset = store.project.assets[clip.assetId];
-  const opts = { before: 6, after: 3, gap: 8, ...(prefs().killOpts || {}) };
+  const opts = { ...KILL_OPTS, ...(prefs().killOpts || {}) };
   const number = (key, min, max) => {
     const el = h('input.input.pref-num', { type: 'number', min, max, step: 1, value: String(opts[key]), id: `kills-${key}` });
     el.addEventListener('change', () => {
@@ -63,8 +107,9 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
   const track = h('div.progress', { role: 'progressbar', 'aria-label': 'Looking for kills', 'aria-valuemin': '0', 'aria-valuemax': '100' }, bar);
   const list = h('ul.kill-list', { 'aria-label': 'Kills' });
   const watch = h('button.btn.primary', { type: 'button', disabled: true }, icon('play', 16), 'Play only these');
-  const mark = h('button.btn', { type: 'button', disabled: true }, icon('flag', 16), 'Add markers');
-  const keep = h('button.btn', { type: 'button', disabled: true }, icon('scissors', 16), 'Keep only these');
+  const split = h('button.btn', { type: 'button', disabled: true }, icon('split', 16), 'Split');
+  const mark = h('button.btn', { type: 'button', disabled: true }, icon('flag', 16), 'Markers');
+  const keep = h('button.btn', { type: 'button', disabled: true }, icon('scissors', 16), 'Keep only');
   const rename = h('button.btn.small', { type: 'button' }, 'My name looks different...');
   const ac = new AbortController();
   const d = openFrameDialog({
@@ -72,7 +117,7 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
     body: h('div.prefs', h('p.dialog-text', `Looks for your name in the kill feed of ${asset.name}.`),
       row('Kills this close count as one play', 'gap', number('gap', 0, 60)), row('Keep before', 'before', number('before', 0, 60)), row('Keep after', 'after', number('after', 1, 60)),
       status, track, list, h('div.pc-watch', rename)),
-    actions: [keep, mark, watch],
+    actions: [mark, split, keep, watch],
     className: 'prefs-dialog',
     onClose: () => ac.abort(),
   }, lifetime);
@@ -89,7 +134,7 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
     const f = T.findClip(store.project, clip.id);
     return f && f.clip === clip && stamp() === made;
   };
-  const at = (sec) => Math.round(clip.start + localAtSource(clip, sec * US - clip.in));
+  const at = (sec) => onTimeline(clip, sec);
   let kills = null;
   let plays = [];
   const off = new Set(); // plays taken out, by the time of their first kill
@@ -102,7 +147,7 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
   }
   function paint() {
     const n = chosen().length;
-    watch.disabled = mark.disabled = keep.disabled = !n;
+    watch.disabled = split.disabled = mark.disabled = keep.disabled = !n;
     status.textContent = plays.length ? `${label(kills.length)} in ${plays.length} play${plays.length === 1 ? '' : 's'}. Untick what you don't want.`
       : 'No kills found. If your name or HUD changed, press "My name looks different".';
     list.replaceChildren(...plays.map((p) => {
@@ -110,7 +155,8 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
       box.addEventListener('change', () => {
         if (box.checked) off.delete(p.start);
         else off.add(p.start);
-        watch.disabled = mark.disabled = keep.disabled = !chosen().length;
+        remember(asset, from, to, kills, [...off]);
+        watch.disabled = split.disabled = mark.disabled = keep.disabled = !chosen().length;
       });
       return h('li', box, h('button.btn.small', { type: 'button', onclick: () => store.seek(Math.max(clip.start, at(p.start) - 2 * US)) }, clock(at(p.start))), h('span', label(p.kills)));
     }));
@@ -119,8 +165,9 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
   (async () => {
     try {
       const name = prefs().killName || DEFAULT_NAME;
-      const key = foundKey(asset, from, to, name);
-      kills = recall(key);
+      const known = recall(asset, from, to);
+      kills = known?.kills;
+      for (const k of known?.off || []) off.add(k);
       const blob = kills ? null : await abortable(() => ctx.library.mediaBlob(asset), ac.signal);
       kills ||= await find(blob, from / US, to / US, name, {
         signal: ac.signal,
@@ -131,7 +178,7 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
           status.textContent = `Looking... ${pct}%`;
         },
       });
-      recordFound(key, kills);
+      remember(asset, from, to, kills, [...off].filter((k) => within(k, from, to)));
       track.remove();
       choose();
       if (play && plays.length) watch.click();
@@ -144,20 +191,32 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
   })();
 
   const changed = () => {
-    watch.disabled = mark.disabled = keep.disabled = true;
+    watch.disabled = split.disabled = mark.disabled = keep.disabled = true;
     status.textContent = 'The clip changed. Open this window again to look at it as it is now.';
   };
   /** The kept part around each chosen play, on the timeline. */
-  const around = () => chosen().map((p) => ({
-    start: Math.max(clip.start, at(p.start) - opts.before * US),
-    end: Math.min(T.clipEnd(clip), at(p.end) + opts.after * US),
-    kills: p.kills,
-  }));
+  const around = () => chosen().map((p) => partOf(clip, p, opts));
   watch.addEventListener('click', () => {
     if (!current()) return void changed();
     const spans = around();
     d.close();
     playHighlights(ctx, spans);
+  });
+  split.addEventListener('click', () => {
+    if (!current()) return void changed();
+    const spans = joinSpans(around());
+    let pieces = [];
+    const done = store.update('Split highlights', (p) => {
+      pieces = splitOut(p, clip.id, spans);
+      return pieces.length > 0 ? undefined : false;
+    });
+    if (done === false || !pieces.length) {
+      status.textContent = 'Nothing was split. Unlock the track and try again.';
+      return;
+    }
+    d.close();
+    store.select(pieces);
+    toast(`${pieces.length} highlight${pieces.length === 1 ? '' : 's'} split and selected. Nothing was removed.`, { kind: 'success' });
   });
   mark.addEventListener('click', () => {
     if (!current()) return void changed();
@@ -186,6 +245,18 @@ export function openKillsDialog(ctx, { find = findKills, play = false } = {}) {
     d.close();
   });
   return d;
+}
+
+/** Splits a clip at both ends of every span. Returns the ids of the pieces that are the spans. */
+export function splitOut(project, id, spans) {
+  const track = T.findClip(project, id)?.track;
+  if (!track || track.locked) return [];
+  const pieceAt = (t) => track.clips.find((c) => c.start <= t && t < T.clipEnd(c));
+  for (const s of spans) for (const t of [s.start, s.end]) {
+    const piece = pieceAt(t);
+    if (piece) T.splitClip(project, piece.id, t);
+  }
+  return spans.map((s) => pieceAt((s.start + s.end) / 2)?.id).filter(Boolean);
 }
 
 /** What to cut from start..end so only the spans are left. */

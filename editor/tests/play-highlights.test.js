@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { joinSpans, spanAt, playHighlights } from '../src/ui/play-highlights.js';
 
+import { splitOut } from '../src/ui/kills-dialog.js';
+import { createProject, makeClip } from '../src/model/project.js';
+import { mainTrack } from '../src/model/timeline.js';
+
 const S = 1_000_000;
 const span = (a, b, kills = 1) => ({ start: a * S, end: b * S, kills });
 
@@ -45,5 +49,21 @@ describe('playing only the highlights', () => {
     w.store.emit('change', { structural: true });
     expect(document.querySelector('.highlights-bar')).toBe(null);
     expect(w.player.playing).toBe(false);
+  });
+  it('splits them out and keeps the rest', () => {
+    const make = () => {
+      const p = createProject({ name: 'x' });
+      p.assets.a = { id: 'a', kind: 'video', duration: 60 * S, width: 1920, height: 1080 };
+      mainTrack(p).clips = [makeClip('video', { id: 'v', assetId: 'a', start: 0, in: 0, duration: 60 * S })];
+      return p;
+    };
+    const p = make();
+    const ids = splitOut(p, 'v', [span(0, 8), span(20, 30), span(50, 60)]);
+    const clips = mainTrack(p).clips;
+    expect(clips.map((c) => [c.start / S, c.in / S, c.duration / S])).toEqual([[0, 0, 8], [8, 8, 12], [20, 20, 10], [30, 30, 20], [50, 50, 10]]);
+    expect(ids).toEqual([clips[0].id, clips[2].id, clips[4].id]);
+    const locked = make();
+    mainTrack(locked).locked = true;
+    expect(splitOut(locked, 'v', [span(20, 30)])).toEqual([]);
   });
 });
