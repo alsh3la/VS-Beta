@@ -4,6 +4,7 @@
  * view with a live thumbnail, then a result view with Download and Save to
  * Puter. Settings are remembered per device.
  */
+import { COMPARE_SECONDS, LOOKS, canFinish, firstPass } from '../pc/finish.js';
 import { TIKTOK_EXPORTS, exportPresetOf, tiktokExport } from '../model/tiktok.js';
 import '../styles/export.css';
 import { h, announce } from '../lib/dom.js';
@@ -13,11 +14,11 @@ import { projectDuration } from '../model/timeline.js';
 import { audibleClips } from '../engine/scene.js';
 import {
   RESOLUTIONS, FRAME_RATES, BITRATE_LEVELS, VIDEO_CODECS, CONTAINERS, AUDIO_FORMATS, DEFAULT_SETTINGS,
-  outputSize, videoBitrate, estimateSize, reconcile, audioCodecFor, detectCapabilities, renderStill,
+  exportProject, outputSize, videoBitrate, estimateSize, reconcile, audioCodecFor, detectCapabilities, renderStill,
   describeError, formatBytes, safeFileName, renderFrames, WAV_MAX_US, WAV_TOO_LONG,
 } from '../engine/exporter.js';
 import { exportFitted, resolveSettings } from '../engine/fit-size.js';
-import { pc, saveExport, showExport } from '../pc/bridge.js';
+import { finishVideo, pc, saveExport, showExport } from '../pc/bridge.js';
 import { startBackgroundExport } from '../pc/background-export.js';
 import { sliceProject, exportSpan } from '../model/slice.js';
 import { GifWriter } from '../media/gif.js';
@@ -121,10 +122,36 @@ export async function exportGif(project, library, s, { signal, onProgress }) {
   return { kind: 'gif', blob, fileName: `${safeFileName(s.name || project.name)}.gif`, width, height, duration, elapsed: (performance.now() - started) / 1000 };
 }
 
+/** Export, then the look; look 'all' makes a folder with one of each. The result is saved already. */
+export async function exportWithLook(project, library, s, { signal, onProgress } = {}, { run = exportProject, finish = finishVideo } = {}) {
+  const size = outputSize(project.settings.width, project.settings.height, s.resolution);
+  const mbps = videoBitrate({ ...size, fps: s.fps, codec: s.codec, level: s.bitrate, customMbps: s.customMbps }) / 1e6;
+  const half = s.look === 'all' ? 0.25 : 0.6;
+  const r = await run(project, library, { ...s, bitrate: 'custom', customMbps: firstPass(mbps) }, { kind: 'video', signal, onProgress: (p) => onProgress?.({ ...p, phase: undefined, fraction: p.fraction * half }) });
+  const started = performance.now();
+  const name = `${safeFileName(s.name || project.name)}.${s.format}`;
+  let job;
+  try {
+    job = await finish(r.blob, { name, look: s.look, codec: s.codec, mbps, seconds: r.duration / US }, {
+      signal,
+      onProgress: (p) => {
+        const f = p.state === 'tools' ? 0 : p.progress;
+        const elapsed = (performance.now() - started) / 1000;
+        onProgress?.({ fraction: half + (1 - half) * f, done: Math.round(f * 100), total: 100, elapsed: r.elapsed + elapsed, remaining: f > 0.02 ? (elapsed / f) * (1 - f) : NaN,
+          note: p.state === 'tools' ? p.text : s.look === 'all' ? `Look: ${p.text || 'starting'}` : 'Adding the look' });
+      },
+    });
+  } finally {
+    r.release?.();
+  }
+  return { ...r, release: undefined, fileName: job.name, saved: job, folder: s.look === 'all', elapsed: r.elapsed + (performance.now() - started) / 1000 };
+}
+
 /** One finished file of an export (kind: 'video', 'audio', 'gif' or 'captions'). Also runs in a background export's window. */
 export function exportKind(kind, project, library, s, opts) {
   if (kind === 'captions') return { kind, blob: new Blob([toSrt(captionCues(project))], { type: 'application/x-subrip' }), fileName: `${safeFileName(s.name)}.srt`, duration: projectDuration(project), elapsed: 0 };
   if (kind === 'gif') return exportGif(project, library, s, opts);
+  if (kind === 'video' && pc && s.look && s.look !== 'none' && canFinish(s)) return exportWithLook(project, library, s, opts);
   return exportFitted(project, library, s, { kind, ...opts }, { duration: projectDuration(project), sound: audibleClips(project).length > 0 });
 }
 
@@ -275,6 +302,15 @@ export function openExportDialog(ctx, { preset = null } = {}) {
     s.bitrate = v;
     update();
   });
+  if (!LOOKS.some((l) => l.id === s.look)) s.look = 'none';
+  const lookSel = select('Look', LOOKS.map((l) => ({ value: l.id, label: l.label })), s.look, (v) => {
+    s.look = v;
+    update();
+  });
+  const compareBtn = h('button.btn.small', { type: 'button' }, icon('eye', 14), `Compare all on ${COMPARE_SECONDS} seconds`);
+  compareBtn.addEventListener('click', () => start({ compare: true }));
+  const lookHint = h('p.export-hint');
+  const lookBox = h('div.export-look', lookSel.row, lookHint, compareBtn);
   const customId = `exp-${++seq}`;
   const customInput = h('input', { type: 'range', id: customId, min: 1, max: 150, step: 1, value: s.customMbps });
   const customNum = h('output.export-custom-value', { for: customId });
@@ -319,7 +355,7 @@ export function openExportDialog(ctx, { preset = null } = {}) {
   const videoSection = checkSection('Video file', s.video, (v) => {
     s.video = v;
     update();
-  }, [format.row, codec.row, res.row, fps.row, bitrate.row, customRow, sizeSel.row, audioRow, codecNote]);
+  }, [format.row, codec.row, res.row, fps.row, bitrate.row, customRow, sizeSel.row, lookBox, audioRow, codecNote]);
 
   const audioFormat = select('Format', Object.entries(AUDIO_FORMATS).map(([k, f]) => ({ value: k, label: f.label })), s.audioFormat, (v) => {
     s.audioFormat = v;
@@ -433,6 +469,9 @@ export function openExportDialog(ctx, { preset = null } = {}) {
     bitrate.set(s.bitrate);
     customRow.hidden = s.bitrate !== 'custom';
     sizeSel.row.hidden = s.bitrate !== 'size';
+    lookBox.hidden = !pc || !canFinish(s);
+    lookSel.set(s.look);
+    lookHint.textContent = LOOKS.find((l) => l.id === s.look).hint || 'Compare makes one short file of each look from the playhead on, and shows them as TikTok would.';
     // Fitting a file size can take a smaller picture than the one chosen.
     const real = resolveSettings(s, duration, { projW, projH, sound: hasSound() });
     const size = outputSize(projW, projH, real.resolution);
@@ -463,7 +502,7 @@ export function openExportDialog(ctx, { preset = null } = {}) {
     const bytes = (s.video || s.audio ? estimateSize(real, duration, { projW, projH }) : 0) + gifBytes;
     const nothing = !s.video && !s.audio && !s.gif && !(s.captions && hasCaptions);
     const noVideo = s.video && caps && !caps.video.length;
-    exportBtn.disabled = duration <= 0 || nothing || (s.video && capsPending) || noVideo || noSound || wavTooLong;
+    compareBtn.disabled = exportBtn.disabled = duration <= 0 || nothing || (s.video && capsPending) || noVideo || noSound || wavTooLong;
     scope.set(s.scope);
     footerInfo.replaceChildren(
       h('span', icon('clock', 14), `Length ${clock(duration)}`),
@@ -503,13 +542,22 @@ export function openExportDialog(ctx, { preset = null } = {}) {
     h('div.export-aside', h('div.export-still.ready', { style: { aspectRatio: `${projW} / ${projH}` } }, progressCanvas)),
     h('div.export-progress', phaseEl, pct, barEl, h('dl.export-stats', stFrames.el, stElapsed.el, stRemain.el, stSpeed.el)));
 
-  async function start() {
+  /** The seconds from the playhead on, for comparing looks. */
+  function sample() {
+    const end = projectDuration(full);
+    const from = Math.max(0, Math.min(store.time, end - COMPARE_SECONDS * US));
+    return sliceProject(full, from, Math.min(end, from + COMPARE_SECONDS * US), {});
+  }
+
+  async function start({ compare = false } = {}) {
     if (state === 'running' || exportBtn.disabled) return;
     s.name = safeFileName(nameInput.value || project.name);
     remember(s);
     state = 'running';
     controller = new AbortController();
-    const jobs = jobKinds();
+    const jobs = compare ? ['video'] : jobKinds();
+    const what = compare ? sample() : project;
+    const how = compare ? { ...s, look: 'all' } : s;
     body.replaceChildren(progressView);
     if (stillCanvas.width) {
       progressCanvas.width = stillCanvas.width;
@@ -534,7 +582,7 @@ export function openExportDialog(ctx, { preset = null } = {}) {
         phaseEl.textContent = jobs.length > 1 ? `${jobLabel} (${j + 1} of ${jobs.length})` : { video: 'Rendering video', audio: 'Mixing audio', gif: 'Rendering GIF', captions: 'Writing captions' }[kind];
         stFrames.dd.textContent = '--';
         stSpeed.dd.textContent = '--';
-        const r = await exportKind(kind, project, library, s, {
+        const r = await exportKind(kind, what, library, how, {
           signal: controller.signal,
           onProgress: (p) => {
             if (p.preview) {
@@ -543,6 +591,7 @@ export function openExportDialog(ctx, { preset = null } = {}) {
               progressCanvas.getContext('2d').drawImage(p.preview, 0, 0);
               p.preview.close();
             }
+            if (p.note) phaseEl.textContent = p.note;
             if (p.attempt > 1) phaseEl.textContent = `Making it smaller (try ${p.attempt})`;
             const overall = (j + p.fraction) / jobs.length;
             const n = Math.min(100, Math.floor(overall * 100));
@@ -550,8 +599,8 @@ export function openExportDialog(ctx, { preset = null } = {}) {
             bar.style.width = `${overall * 100}%`;
             barEl.setAttribute('aria-valuenow', String(n));
             if (kind === 'video' || kind === 'gif') {
-              stFrames.dd.textContent = `${p.done} / ${p.total}`;
-              if (p.fps) stSpeed.dd.textContent = `${p.fps.toFixed(0)} fps`;
+              stFrames.dd.textContent = p.note ? `${p.done}%` : `${p.done} / ${p.total}`;
+              stSpeed.dd.textContent = p.fps ? `${p.fps.toFixed(0)} fps` : '--';
             } else {
               stFrames.dd.textContent = 'Audio';
             }
@@ -677,11 +726,16 @@ export function openExportDialog(ctx, { preset = null } = {}) {
       // Several files each have these buttons: their spoken names say which file.
       const dl = h('button.btn', { type: 'button', 'aria-label': `Download ${r.fileName}` }, icon('download', 16), 'Download');
       dl.addEventListener('click', () => (pc ? saveHere(r, status, dl) : download(r)));
-      if (pc) saveHere(r, status, dl);
+      if (r.saved) {
+        r.savedName = r.saved.name;
+        status.textContent = r.folder ? `A folder with one file of each look, and "As TikTok shows them". ${r.saved.text || ''}` : `Saved to ${pc.exports}`;
+        dl.replaceChildren(icon('folderOpen', 16), 'Show in folder');
+        dl.setAttribute('aria-label', `Show ${r.saved.name} in its folder`);
+      } else if (pc) saveHere(r, status, dl);
       const save = cloud ? h('button.btn', { type: 'button', 'aria-label': `Save ${r.fileName} to Puter` }, icon('cloud', 16), 'Save to Puter') : null;
       save?.addEventListener('click', () => saveWithPicker(r, status));
       const meta = r.kind === 'video' || r.kind === 'gif'
-        ? `${r.width} x ${r.height}, ${clock(r.duration)}, ${formatBytes(r.blob.size)}`
+        ? [`${r.width} x ${r.height}`, clock(r.duration), r.folder ? null : formatBytes(r.saved?.size || r.blob.size)].filter(Boolean).join(', ')
         : r.kind === 'captions' ? formatBytes(r.blob.size) : `${clock(r.duration)}, ${formatBytes(r.blob.size)}`;
       const row = h('li.export-file', h('span.export-file-icon', icon({ video: 'fileVideo', audio: 'fileAudio', gif: 'fileImage', captions: 'subtitles' }[r.kind] || 'fileVideo', 20)),
         h('div.export-file-text', h('span.export-file-name', r.fileName), h('span.export-file-meta', meta), status),

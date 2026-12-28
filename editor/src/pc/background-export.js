@@ -106,12 +106,12 @@ async function exportWindow(root, library, id, { close = () => window.close() } 
           bar.style.width = `${pct}%`;
           track.setAttribute('aria-valuenow', String(pct));
           document.title = `${pct}% ${name}`;
-          line.textContent = p.phase === 'finalizing' ? 'Finishing...' : [`${pct}%`, p.done && Number.isFinite(p.remaining) ? `${clock(p.remaining * US)} left` : null, p.fps ? `${Math.round(p.fps)} fps` : null, p.attempt > 1 ? `making it smaller, try ${p.attempt}` : null].filter(Boolean).join(', ');
+          line.textContent = p.note ? `${pct}%, ${p.note.toLowerCase()}` : p.phase === 'finalizing' ? 'Finishing...' : [`${pct}%`, p.done && Number.isFinite(p.remaining) ? `${clock(p.remaining * US)} left` : null, p.fps ? `${Math.round(p.fps)} fps` : null, p.attempt > 1 ? `making it smaller, try ${p.attempt}` : null].filter(Boolean).join(', ');
         },
       });
       ac.signal.throwIfAborted();
       line.textContent = 'Saving...';
-      names.push((await saveExport(r.fileName, r.blob)).name);
+      names.push(r.saved?.name || (await saveExport(r.fileName, r.blob)).name);
       r.release?.();
     }
     running = false;
