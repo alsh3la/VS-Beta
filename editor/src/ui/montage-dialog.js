@@ -176,7 +176,7 @@ function build(ctx, want, plan) {
   const id = ctx.timelines.create({ name: 'Montage' });
   if (!id) return;
   store.update('Montage', (p) => {
-    Object.assign(p.settings, { width: first.width, height: first.height, ratio: 'original' });
+    Object.assign(p.settings, { width: first.width, height: first.height, ratio: 'original', fps: first.fps > 45 ? 60 : 30 });
     const track = mainTrack(p);
     const kills = [];
     for (const c of plan.clips) {
