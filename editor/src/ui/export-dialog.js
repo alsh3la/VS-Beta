@@ -224,7 +224,7 @@ export function openExportDialog(ctx, { preset = null } = {}) {
   const presetHint = h('p.export-hint');
   const usePreset = (id) => {
     const p = TIKTOK_EXPORTS.find((x) => x.id === id);
-    if (p) Object.assign(s, tiktokExport(p));
+    if (p) Object.assign(s, tiktokExport(p), pc && (!s.look || s.look === 'none') ? { look: 'crisp' } : {});
   };
   usePreset(preset);
 
