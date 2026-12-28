@@ -34,6 +34,14 @@ const effectLayers = (id, t) => (isBodyEffect(id)
 const W = 192;
 const H = 108;
 let shared = null;
+let picture = null; // the person's own picture (setPicture), for previews with own: true
+let pictureVersion = 0;
+
+export function setPicture(canvas) {
+  picture = canvas;
+  pictureVersion++;
+}
+
 const cache = new Map();
 const stacks = new Map(); // key -> effect list, for 'stack' previews
 
@@ -121,8 +129,8 @@ function engine() {
     const scenes = { a: sampleScene(true), b: sampleScene(false), p: personScene() };
     const comp = new Compositor(canvas, {
       resolve: (layer) => {
-        const src = scenes[layer.clip.id];
-        return src ? { key: `sample:${layer.clip.id}`, source: src, width: src.width, height: src.height, version: 1 } : null;
+        const src = layer.clip.id === 'own' ? picture : scenes[layer.clip.id];
+        return src ? { key: `sample:${layer.clip.id}`, source: src, width: src.width, height: src.height, version: layer.clip.id === 'own' ? pictureVersion : 1 } : null;
       },
     });
     const matte = { canvas: personMatte(), version: 1 };
@@ -313,14 +321,14 @@ export function hoverAnimate(tileEl, kind, id) {
  * shows the look). Not cached: LUT previews are redrawn once their table has
  * loaded.
  */
-export function gradePreview({ adjust = DEFAULT_ADJUST, grade = null } = {}, canvas = null) {
+export function gradePreview({ adjust = DEFAULT_ADJUST, grade = null, own = false } = {}, canvas = null) {
   const out = canvas || document.createElement('canvas');
   out.width = W;
   out.height = H;
   out.className = 'tile-canvas';
   out.setAttribute('aria-hidden', 'true');
   const ctx2d = out.getContext('2d');
-  const e = ctx2d ? renderShared([mediaLayer('a', { adjust: { ...DEFAULT_ADJUST, ...adjust }, grade })], 0.6) : null;
+  const e = ctx2d ? renderShared([mediaLayer(own && picture ? 'own' : 'a', { adjust: { ...DEFAULT_ADJUST, ...adjust }, grade, ...(own && picture ? { width: picture.width, height: picture.height } : {}) })], 0.6) : null;
   // drawn: false when there was no picture to show (callers do not keep it).
   out.drawn = Boolean(e);
   if (!e) {

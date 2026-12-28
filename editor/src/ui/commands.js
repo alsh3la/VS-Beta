@@ -157,6 +157,7 @@ export function createCommands(ctx) {
     { id: 'renameTimeline', label: 'Rename timeline', group: 'File', keys: [], run: () => ctx.timelines?.rename() },
     { id: 'prevTimeline', label: 'Previous timeline', group: 'File', keys: [], run: () => stepTimeline(-1), enabled: () => (ctx.timelines?.list().length || 0) > 1 },
     { id: 'nextTimeline', label: 'Next timeline', group: 'File', keys: [], run: () => stepTimeline(1), enabled: () => (ctx.timelines?.list().length || 0) > 1 },
+    { id: 'tiktok', label: 'TikTok version', group: 'File', keys: [], run: () => import('./tiktok-dialog.js').then((m) => m.openTikTok(ctx)) },
     ...(pc ? [{ id: 'quickCut', label: 'Save clip instantly', group: 'File', keys: ['Mod+Shift+S'], run: () => import('../pc/quick-cut.js').then((m) => m.openQuickCut(ctx)), enabled: hasSel }] : []),
     { id: 'export', label: 'Export', group: 'File', keys: ['Mod+E'], run: () => ctx.openExport?.(), typing: 'fields' },
     ...(pc ? [] : [{ id: 'scriptToVideo', label: 'Script to video', group: 'File', keys: [], run: () => ctx.openScriptVideo?.() }]),

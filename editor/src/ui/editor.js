@@ -106,10 +106,10 @@ export class Editor {
       openProject: onOpenProject ? (id) => this.exit({ open: id }) : null,
       openScriptVideo: () => this.openScriptVideo(),
       openHighlights: () => this.openHighlights(),
-      openExport: () => {
+      openExport: (opts) => {
         // Exports cover the whole project, so leave any compound clip being edited.
         while (store.nest?.length) store.closeCompound();
-        return openExportDialog(ctx);
+        return openExportDialog(ctx, opts);
       },
       openVoiceover: () => openVoiceoverDialog(ctx),
       openShortcuts: () => this.openShortcuts(),
