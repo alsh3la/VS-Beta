@@ -165,7 +165,7 @@ def editor_part():
         subprocess.run([str(DATA / "Tools" / "ffmpeg.exe"), "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=60:duration=12",
                         "-f", "lavfi", "-i", "sine=440:duration=12", "-f", "lavfi", "-i", "sine=1000:duration=12", "-map", "0:v", "-map", "1:a", "-map", "2:a",
                         "-c:v", "libx264", "-preset", "ultrafast", "-g", "120", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a:1", "192k", str(REPLAYS / "Valorant" / name)], check=True)
-        page.click("text=Add to timeline")
+        page.click('.toast-action:has-text("Add to timeline")')
         page.click('[aria-label^="Zoom to fit"] >> visible=true')  # only clips in view are drawn
         page.screenshot(path=SHOTS / "replay.png")
         page.wait_for_selector('.tl-clip.type-audio[aria-label*="Microphone"]')
