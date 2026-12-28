@@ -36,6 +36,7 @@ import { avatarTab } from './avatar.js';
 import { stylizeTab } from './stylize.js';
 import { angleTracks } from '../../model/multicam.js';
 import { maskEdit } from '../mask-edit-state.js';
+import { pc } from '../../pc/bridge.js';
 
 const TABS = {
   transitionFragments: { label: 'Transitions', make: transitionFragmentsTab },
@@ -85,7 +86,7 @@ function baseTabsFor(project, clip) {
     case 'audio':
       return ['audio', 'voice', 'speed'];
     case 'text':
-      return ['text', 'animation', 'clipfx', 'speech'];
+      return ['text', 'animation', 'clipfx', ...(pc ? [] : ['speech'])];
     case 'sticker':
       return ['sticker', 'animation', 'clipfx'];
     case 'avatar':

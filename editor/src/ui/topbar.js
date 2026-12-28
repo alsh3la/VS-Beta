@@ -10,6 +10,8 @@ import { getTheme, setTheme, prefs } from './prefs.js';
 import { promptDialog, toast } from './dialog.js';
 import { userMenu } from './user-menu.js';
 import { pc } from '../pc/bridge.js';
+import { checkNow, updateSlot } from '../pc/update.js';
+import { hasGameLook } from '../model/game-look.js';
 
 export function themeMenuItems() {
   const t = getTheme();
@@ -87,12 +89,12 @@ export function createTopbar(ctx) {
     { label: 'New project', icon: 'plus', onSelect: () => ctx.newProject() },
     'separator',
     cmd('import', { icon: 'import', label: 'Import media...' }),
-    cmd('scriptToVideo', { icon: 'script', label: 'Script to video...' }),
-    cmd('findHighlights', { icon: 'highlights', label: 'Find highlights...' }),
-    cmd('assistant', { icon: 'effects' }),
+    pc ? null : cmd('scriptToVideo', { icon: 'script', label: 'Script to video...' }),
+    pc ? null : cmd('findHighlights', { icon: 'highlights', label: 'Find highlights...' }),
+    pc ? null : cmd('assistant', { icon: 'effects' }),
     cmd('export', { icon: 'export', label: 'Export...' }),
-    cmd('shareReview', { icon: 'shareReview', label: 'Share for review...' }),
-    cmd('reviewComments', { icon: 'comment', label: 'Review comments' }),
+    pc ? null : cmd('shareReview', { icon: 'shareReview', label: 'Share for review...' }),
+    pc ? null : cmd('reviewComments', { icon: 'comment', label: 'Review comments' }),
     cmd('save', { icon: 'cloudCheck' }),
     'separator',
     cmd('undo', { icon: 'undo' }),
@@ -104,7 +106,7 @@ export function createTopbar(ctx) {
     cmd('shortcuts', { icon: 'keyboard', label: 'Keyboard shortcuts' }),
     'separator',
     { label: 'About Video Studio', icon: 'info', onSelect: () => ctx.openAbout() },
-  ], { label: 'Main menu' });
+  ].filter(Boolean), { label: 'Main menu' });
 
   // Desktop menu bar; on narrow windows the app menu above holds everything.
   const menus = {
@@ -114,7 +116,7 @@ export function createTopbar(ctx) {
       'separator',
       cmd('import', { icon: 'import', label: 'Import media...' }),
       ctx.openRecord ? { label: 'Record...', icon: 'camera', onSelect: () => ctx.openRecord() } : null,
-      cmd('scriptToVideo', { icon: 'script', label: 'Script to video...' }),
+      pc ? null : cmd('scriptToVideo', { icon: 'script', label: 'Script to video...' }),
       'separator',
       cmd('newTimeline', { icon: 'timelinePlus', label: 'New timeline...' }),
       { label: 'Timelines', icon: 'timelines', submenu: () => ctx.timelines?.menuItems() || [] },
@@ -151,9 +153,10 @@ export function createTopbar(ctx) {
       cmd('multicam', { icon: 'multicam', label: 'Create multi-camera clip...' }),
       cmd('flattenMulticam', { icon: 'rows' }),
       'separator',
-      cmd('assistant', { icon: 'effects', checked: Boolean(ctx.assistant?.isOpen) }),
+      pc ? null : cmd('assistant', { icon: 'effects', checked: Boolean(ctx.assistant?.isOpen) }),
       cmd('splitScenes', { icon: 'scissors', label: 'Split at scene changes...' }),
       cmd('removeSilences', { icon: 'waveform', label: 'Remove silences...' }),
+      cmd('gameLook', { icon: 'palette', label: 'Game look (all videos)', checked: hasGameLook(store.project) }),
       cmd('findKills', { icon: 'crosshair', label: 'Find my kills (Call of Duty)...' }),
       cmd('findLoud', { icon: 'waves', label: 'Find loud moments...' }),
       cmd('syncBySound', { icon: 'waveform' }),
@@ -162,8 +165,8 @@ export function createTopbar(ctx) {
       cmd('removeFlicker', { icon: 'brightness', label: 'Remove flicker...' }),
       cmd('extractAudio', { icon: 'fileAudio' }),
       cmd('autoReframe', { icon: 'focus', label: 'Auto reframe...' }),
-      cmd('findHighlights', { icon: 'highlights', label: 'Find highlights...' }),
-      cmd('dub', { icon: 'languages', label: 'Dub into another language...' }),
+      pc ? null : cmd('findHighlights', { icon: 'highlights', label: 'Find highlights...' }),
+      pc ? null : cmd('dub', { icon: 'languages', label: 'Dub into another language...' }),
       cmd('trackMotion', { icon: 'crosshair', label: 'Track motion...' }),
       'separator',
       cmd('markIn', { icon: 'markIn' }),
@@ -177,7 +180,7 @@ export function createTopbar(ctx) {
       cmd('deselect'),
       'separator',
       cmd('preferences', { icon: 'settings', label: 'Preferences...' }),
-    ],
+    ].filter(Boolean),
     View: () => [
       { label: 'Layout', icon: 'layout', submenu: () => layoutItems() },
       { label: 'Theme', icon: 'sun', submenu: themeMenuItems },
@@ -197,8 +200,9 @@ export function createTopbar(ctx) {
     Help: () => [
       cmd('shortcuts', { icon: 'keyboard', label: 'Keyboard shortcuts' }),
       'separator',
+      pc ? { label: 'Check for updates', icon: 'refresh', onSelect: () => checkNow() } : null,
       { label: 'About Video Studio', icon: 'info', onSelect: () => ctx.openAbout() },
-    ],
+    ].filter(Boolean),
   };
   const menubar = h('nav.menubar', { 'aria-label': 'Menu bar' }, Object.entries(menus).map(([name, items]) => {
     const b = h('button.menubar-item', { type: 'button' }, name);
@@ -250,12 +254,12 @@ export function createTopbar(ctx) {
   // Where puter.js has <puter-user-menu> it ends the bar and holds the account; the theme, which the
   // account menu also has, is in the View menu and the app menu.
   const sdkMenu = userMenu(ctx.account);
-  const account = sdkMenu ? null : accountButton(ctx.account);
+  const account = sdkMenu || pc ? null : accountButton(ctx.account);
   const el = h('header.topbar', { role: 'banner' },
     h('div.topbar-left', menuBtn, menubar, status),
     h('div.topbar-center', nameBtn),
     // Sharing for review needs the project in Puter's cloud.
-    h('div.topbar-right', aiBtn, layoutBtn, shortcutsBtn, account, pc ? null : shareBtn, exportBtn, sdkMenu),
+    h('div.topbar-right', pc ? updateSlot() : aiBtn, layoutBtn, shortcutsBtn, account, pc ? null : shareBtn, exportBtn, sdkMenu),
   );
 
   const fmt = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });

@@ -14,6 +14,7 @@ import { clipLayer } from '../../engine/scene.js';
 import { lookCanvas } from '../text-thumbs.js';
 import { textAiPanel } from './text-ai.js';
 import { tabLayout, tileGrid, tile, emptyState } from './common.js';
+import { pc } from '../../pc/bridge.js';
 
 const W = 192;
 const H = 108;
@@ -144,7 +145,7 @@ export function textTab(ctx) {
   const ai = textAiPanel(ctx, ctx.textAiChat ? { chat: ctx.textAiChat } : undefined);
   const layout = tabLayout({
     title: 'Text',
-    categories: [...sections.map((s) => ({ id: s.id, label: s.label })), { id: 'ai', label: 'Write with AI', icon: 'magic' }],
+    categories: [...sections.map((s) => ({ id: s.id, label: s.label })), ...(pc ? [] : [{ id: 'ai', label: 'Write with AI', icon: 'magic' }])],
     render(cat, q) {
       if (cat === 'ai' && !q) return ai.el;
       const match = (x) => !q || x.label.toLowerCase().includes(q) || x.id.includes(q);

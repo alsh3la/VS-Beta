@@ -189,8 +189,10 @@ export class Editor {
     ctx.mobile = createMobileChrome(ctx, this.el);
     // Development builds make free sample clips with ?aitest (Puter's test mode).
     ctx.aiTestMode = Boolean(import.meta.env?.DEV && new URLSearchParams(location.search).has('aitest'));
-    ctx.assistant = createAiPanel(ctx);
-    body.append(ctx.assistant.rail, ctx.assistant.el);
+    if (!pc) {
+      ctx.assistant = createAiPanel(ctx);
+      body.append(ctx.assistant.rail, ctx.assistant.el);
+    }
     root.replaceChildren(this.el);
     root.removeAttribute('aria-busy');
     // The saved panel widths are kept; the ones shown are fitted to the space there is.
@@ -419,6 +421,7 @@ export class Editor {
       body: h('div.about',
         h('div.about-logo', appIcon(64)),
         h('p', 'A multi-track video editor that runs in your browser. Decoding and encoding use your device\'s hardware through WebCodecs, the preview is drawn with WebGL2, and audio math runs in WebAssembly.'),
+        pc ? h('p', `Version ${pc.version}`) : null,
         h('p', pc ? 'Projects and media are saved as files in a folder on this PC. This is a changed copy of Puter\'s Video Studio, under the same AGPL-3.0 license.' : 'Projects and media are saved as files in your Puter cloud.'),
         h('p', h('a', { href: 'https://developer.puter.com', target: '_blank', rel: 'noopener' }, 'Powered by Puter')),
       ),

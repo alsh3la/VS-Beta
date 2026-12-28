@@ -29,6 +29,7 @@ import { pickKeywords } from '../../model/text-marks.js';
 import { lookCanvas, hoverAnimateLook } from '../text-thumbs.js';
 import { tileGrid, tile } from './common.js';
 import '../../styles/audio.css';
+import { pc } from '../../pc/bridge.js';
 
 const DEFAULT_OPTS = { language: 'auto', scope: 'main', preset: 'yellow-caption', maxWords: 5, position: 'bottom', lyricsStyle: LYRIC_STYLE, lyricsPosition: 'bottom', lyricsIsolate: true };
 
@@ -669,7 +670,7 @@ function listPanel(ctx, opts) {
       if (!all.length) {
         const cta = h('button.btn.primary', { type: 'button' }, icon('plus', 16), 'Add caption');
         cta.addEventListener('click', addCaption);
-        body.replaceChildren(emptyState('captions', 'No captions yet', 'Generate captions from speech, import a subtitle file, or add captions one by one.', cta));
+        body.replaceChildren(emptyState('captions', 'No captions yet', pc ? 'Import a subtitle file, or add captions one by one.' : 'Generate captions from speech, import a subtitle file, or add captions one by one.', cta));
       } else if (list.parentNode !== body) body.replaceChildren(list);
       const r = focused && rows.get(focused);
       for (const x of rows.values()) fit(x.text);
@@ -1128,9 +1129,7 @@ export function captionsTab(ctx) {
     title: 'Captions',
     search: false,
     categories: [
-      { id: 'auto', label: 'Generate' },
-      { id: 'lyrics', label: 'Lyrics' },
-      { id: 'transcript', label: 'Transcript' },
+      ...(pc ? [] : [{ id: 'auto', label: 'Generate' }, { id: 'lyrics', label: 'Lyrics' }, { id: 'transcript', label: 'Transcript' }]),
       { id: 'list', label: 'Captions' },
       { id: 'styles', label: 'Styles' },
       { id: 'files', label: 'Caption files' },

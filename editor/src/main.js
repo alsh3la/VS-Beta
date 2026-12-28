@@ -315,7 +315,7 @@ async function leavePage() {
 
 /**
  * The Windows app: projects are files in a folder on this PC, whether signed
- * in to Puter or not. Signing in only turns the AI tools on.
+ * or not. Nothing here signs in to Puter: the tools that need it are left out.
  */
 async function startPC() {
   loading('Loading your projects...');
@@ -330,21 +330,8 @@ async function startPC() {
   library = new Library(backend);
   account = { user: null, env: 'web', picture: null, onSignIn: null, onSessionChange: sessionChanged };
   watchExports();
-  watchUpdates();
+  watchUpdates({ beforeRestart: leavePage, stay: () => { leaving = false; if (view) view.pageLeaving = false; } });
   route();
-  // The AI tools' script comes from the internet: the editor doesn't wait for it.
-  for (let i = 0; i < 100 && typeof puter === 'undefined' && !window.__noPuter; i++) await new Promise((r) => setTimeout(r, 100));
-  if (typeof puter === 'undefined') return;
-  if (puter.auth.isSignedIn()) {
-    account.user = await puter.auth.getUser().catch(() => null);
-    account.onSignOut = async () => {
-      if (!(await leavePage())) return;
-      await puter.auth.signOut();
-      location.reload();
-    };
-  } else account.onSignIn = signIn;
-  // Home shows the account; an open editor picks it up from its account object.
-  if (view instanceof Home) showHome();
 }
 
 async function signIn() {

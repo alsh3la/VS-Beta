@@ -122,7 +122,7 @@ export const removeWatch = (path) => ask('watch', { method: 'DELETE', json: { pa
 export const setGrim = (on) => ask('grim', { method: 'POST', json: { on } });
 
 export const setNvidia = (on) => ask('nvidia', { method: 'POST', json: { on } });
-export const updateState = () => answer('update');
+export const updateState = (now = false) => answer(now ? 'update?now=1' : 'update');
 export const startUpdate = () => ask('update', { method: 'POST' });
 export const restartApp = () => ask('update/restart', { method: 'POST' });
 

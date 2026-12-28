@@ -19,6 +19,7 @@ import { restoreFocus } from '../inspector/common.js';
 import { createAvatar, voiceChoices } from '../avatar-actions.js';
 import { characterGrid, framingControl, backgroundControl, positionControl, avatarPreview } from '../avatar-ui.js';
 import { tabLayout, emptyState } from './common.js';
+import { pc } from '../../pc/bridge.js';
 
 function signInHint(ctx) {
   const btn = ctx.account?.onSignIn ? h('button.btn.small.primary', { type: 'button', onclick: () => ctx.account.onSignIn() }, icon('cloud', 14), 'Sign in to Puter') : null;
@@ -31,7 +32,7 @@ export function avatarsTab(ctx) {
   const look = normalizeAvatar({ ...saved, seed: 7 });
   let position = AVATAR_POSITIONS.some((p) => p.id === saved.position) ? saved.position : 'full';
   let voice = TTS_VOICES.some((v) => v.id === saved.voice) ? saved.voice : TTS_VOICES[0].id;
-  let source = saved.source === 'clip' ? 'clip' : 'script';
+  let source = pc || saved.source === 'clip' ? 'clip' : 'script';
   let job = null, disposed = false;
   let audio = null, audioUrl = null, listeningSource = null;
   const context = () => JSON.stringify([store.project.id, store.project.timelineId, ...(store.nest || []).map((f) => f.id)]);
@@ -66,7 +67,7 @@ export function avatarsTab(ctx) {
   // Voice: a script read by text to speech, or an audio clip on the timeline.
   const sourceSeg = segmented({
     label: 'Voice from',
-    options: [{ value: 'script', label: 'Script' }, { value: 'clip', label: 'Audio clip' }],
+    options: [...(pc ? [] : [{ value: 'script', label: 'Script' }]), { value: 'clip', label: 'Audio clip' }],
     value: source,
     onChange: (v) => {
       source = v;
